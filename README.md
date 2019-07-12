@@ -1,2 +1,2 @@
 # brain-folding
-Modelling of brain development using FreeFem++
+Modeling of brain development using FreeFem++
