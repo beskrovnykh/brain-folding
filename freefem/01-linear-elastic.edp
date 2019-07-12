@@ -36,7 +36,7 @@ Vh v1, v2;
 
 problem growth([u1, u2], [v1, v2]) =
   - int2d(Th1)(a(u1,u2,v1,v2))
-  + int1d(Th1, Gamma2)(mu*p*(v1*n1(x,y)+v2*n2(x,y)))
+  + int1d(Th1, Gamma2)(mu*p*(v1*N.x+v2*N.y))
   + on(Gamma1, u1=x)
   + on(Gamma1, u2=y);
 
@@ -49,7 +49,10 @@ problem growth([u1, u2], [v1, v2]) =
   cout << "Total area( BEFORE ): " + Th1.measure << endl;
   mesh Th2 = movemesh(Th1, [u1,u2]);
   cout << "Total area( AFTER ): " + Th2.measure << endl;
-  plot(Th2, fill=true, wait=debug, cmm="p="+p, ps="output/img/exp1.eps");
+  plot(Th2,
+    fill=true, wait=debug, cmm="p="+p,
+    ps="output/img/01-linear-elastic-1.eps"
+  );
 }
 
 {
@@ -59,7 +62,10 @@ problem growth([u1, u2], [v1, v2]) =
   cout << "Total area( BEFORE ): " + Th1.measure << endl;
   mesh Th2 = movemesh(Th1, [u1,u2]);
   cout << "Total area( AFTER ): " + Th2.measure << endl;
-  plot(Th1, Th2, wait=debug, cmm="p="+p, ps="output/img/exp2.eps");
+  plot(Th1, Th2,
+    wait=debug, cmm="p="+p,
+    ps="output/img/01-linear-elastic-2.eps"
+  );
 }
 
 {
@@ -85,6 +91,8 @@ problem growth([u1, u2], [v1, v2]) =
   }
   mesh Th2 = movemesh(Th1, [x+eps*(u1-x),y+eps*(u2-y)]);
   cout << "Total area( AFTER ): " + Th2.measure << endl;
-  plot(Th1, Th2, wait=debug, cmm="p="+ p +", scaling factor is used: " + eps,
-    ps="output/img/exp3.eps");
+  plot(Th1, Th2,
+    wait=debug,
+    cmm="p="+ p +", scaling factor is used: " + eps,
+    ps="output/img/01-linear-elastic-3.eps");
 }
