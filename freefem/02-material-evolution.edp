@@ -1,0 +1,153 @@
+bool debug = false;
+verbosity = 1;
+
+// Parameters
+
+real p = 4./5.;
+real mu = 1.;
+real w0 = 1.;
+real endtime = 1.;
+
+int meshsize = 20;
+real scaling = 0.01; // is used to draw features
+real dt = 0.01;
+
+macro a(u1,u2,v1,v2,w)(mu*w*(
+    dx(u1)*dx(v1)
+  + dy(u1)*dy(v1)
+  + dx(u2)*dx(v2)
+  + dy(u2)*dy(v2)
+  )) //
+
+macro du(u1,u2)(
+    pow(dx(u1),2)
+  + pow(dx(u2),2)
+  + pow(dy(u1),2)
+  + pow(dy(u2),2)
+  ) //
+
+macro h(u1,u2,w)(mu*du(u1,u2)*w) //
+
+border Gamma1(t=0, pi/2){
+  x=cos(t);
+  y=sin(t);
+};
+
+border Gamma2(t=pi/2, 2*pi){
+  x=cos(t);
+  y=sin(t);
+};
+
+mesh Th = buildmesh(Gamma1(2*meshsize)+Gamma2(4*meshsize));
+
+fespace Vh(Th, P2);
+Vh u1, u2;
+Vh v1, v2;
+Vh w = w0;
+Vh wn;
+
+problem growth([u1, u2], [v1, v2])=
+  - int2d(Th)(a(u1,u2,v1,v2,w))
+  + int1d(Th, Gamma2)(mu*p*w*(v1*N.x+v2*N.y))
+  + on(Gamma1, u1=x)
+  + on(Gamma1, u2=y);
+
+func real findbetterscaling(real scaling, int maxsteps) {
+  int steps = 0;
+  real betterscaling = scaling;
+  if (!maxsteps) {
+    return scaling;
+  }
+  while(1) {
+    steps++;
+    real minarea = checkmovemesh(Th, [x+betterscaling*(u1-x),y+betterscaling*(u2-y)]);
+    if (minarea > 0) {
+      return betterscaling;
+    }
+    betterscaling /= 1.5;
+    if (maxsteps == steps) {
+      cout << "maxsteps is reached" << endl;
+      return betterscaling;
+    }
+  }
+}
+
+func real[int] getisoscale(real minval, real maxval, int scalesize) {
+  real[int] array(scalesize);
+  real scalestep = (maxval - minval) / real(scalesize);
+  for (int it = 0; it < scalesize; it++) {
+    array[it] = it * scalestep;
+  }
+  return array;
+}
+
+// Start iterations over the time until endtime is reached
+real t = 0.;
+real plotsize = 1.5;
+mesh nextTh = Th;
+int timesteps = endtime / dt;
+cout << "Number of iterations over the time: " << timesteps << endl;
+real[int] times(timesteps+1); times[0] = 0.;
+real[int] areas(timesteps+1); areas[0] = Th.measure;
+for (int m = 0; m < timesteps; m++) {
+    t = t + dt;
+    // Given w0 find unknown functions u1, u2 and then wn
+    growth; wn = w-dt*h(u1,u2,w);
+    // Find scaling parametr to successfully draw solution
+    int steps = 10; // Number of mesh validations with subsequent reduction
+    // of scaling factor if mesh was flipped
+    scaling = findbetterscaling(
+      scaling,
+      steps
+    );
+
+    // Move mesh according to the scaling factor
+    nextTh = movemesh(Th, [
+      x+scaling*(u1-x),
+      y+scaling*(u2-y)
+    ]);
+
+    // Redefine finite element space domain for functions to plot
+    fespace Wh(nextTh, P2);
+    Wh stress = sqrt(du(u1,u2));
+    Wh transplant = wn;
+
+    times[m+1]=t;
+    areas[m+1]=nextTh.measure;
+/*
+    // Plot solutions and show data
+    string headerstress = "Plot 1 - Stresses";
+    string description = "Total plot area: "+ nextTh.measure
+      +",   current time: " + t
+      +",   scaling factor: " + scaling;
+    string stressdescription = "du: min: " + stress[].min
+          +", max: " + stress[].max;
+          real[int] stressisoscale = getisoscale(0., 10.0, 10);
+    plot(nextTh, stress,
+      wait=debug,
+      value=true,
+      fill=true,
+      bb=[[-plotsize,-plotsize],[plotsize,plotsize]],
+      cmm=headerstress+".   "+ description + ",   " + stressdescription,
+      WindowIndex=0,
+      viso=stressisoscale
+    );
+
+    string headertransplant = "Plot 2 - Transplant";
+    string growthdescription = "w: min: " + transplant[].min
+          +", max: " + transplant[].max;
+    real[int] growthscale = getisoscale(0.0, 4.0, 10);
+    plot(nextTh, transplant,
+      wait=debug,
+      value=true,
+      fill=true,
+      bb=[[-plotsize,-plotsize],[plotsize,plotsize]],
+      cmm=headertransplant + ".   " + description + ",   " + growthdescription,
+      WindowIndex=1,
+      viso=growthscale
+    );
+*/
+    w = wn;
+}
+
+plot([times,areas],wait=true);

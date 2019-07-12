@@ -1,0 +1,90 @@
+bool debug = true;
+verbosity = 1;
+
+int size = 30;
+real p = 1.;
+real mu = 1.;
+
+macro n1(x,y)(x/sqrt(x*x+y*y)) //
+macro n2(x,y)(y/sqrt(x*x+y*y)) //
+
+macro a(u1,u2,v1,v2)(mu*(
+    dx(u1)*dx(v1)
+  + dy(u1)*dy(v1)
+  + dx(u2)*dx(v2)
+  + dy(u2)*dy(v2)
+  )) //
+
+// Mesh
+border Gamma1(t=0, pi/2){
+  x=cos(t);
+  y=sin(t);
+};
+
+border Gamma2(t=pi/2, 2*pi){
+  x=cos(t);
+  y=sin(t);
+};
+
+mesh Th1 = buildmesh(Gamma1(size)+Gamma2(4*size));
+plot(Th1, wait=debug);
+
+// Fespace
+fespace Vh(Th1, P2);
+Vh u1, u2;
+Vh v1, v2;
+
+problem growth([u1, u2], [v1, v2]) =
+  - int2d(Th1)(a(u1,u2,v1,v2))
+  + int1d(Th1, Gamma2)(mu*p*(v1*n1(x,y)+v2*n2(x,y)))
+  + on(Gamma1, u1=x)
+  + on(Gamma1, u2=y);
+
+// Experiments:
+
+{
+  p = 1.0;
+  cout << "Experiment 1: Pressure equals to " << p << endl;
+  growth;
+  cout << "Total area( BEFORE ): " + Th1.measure << endl;
+  mesh Th2 = movemesh(Th1, [u1,u2]);
+  cout << "Total area( AFTER ): " + Th2.measure << endl;
+  plot(Th2, fill=true, wait=debug, cmm="p="+p, ps="output/img/exp1.eps");
+}
+
+{
+  p = 1.25;
+  cout << "Experiment 2: Pressure equals to " << p << endl;
+  growth;
+  cout << "Total area( BEFORE ): " + Th1.measure << endl;
+  mesh Th2 = movemesh(Th1, [u1,u2]);
+  cout << "Total area( AFTER ): " + Th2.measure << endl;
+  plot(Th1, Th2, wait=debug, cmm="p="+p, ps="output/img/exp2.eps");
+}
+
+{
+  p = 0.75;
+  cout << "Experiment 3: Pressure equals to " << p << endl;
+  growth;
+  real eps = 1.0;
+  cout << "Total area( BEFORE ): " + Th1.measure << endl;
+  real startminarea = checkmovemesh(Th1, [u1,u2]);
+  int steps = 0;
+  cout << "it(" << steps << ") " << "checkmovemesh returns "
+    << startminarea << endl;
+  while(1) {
+    steps++;
+    real minarea = checkmovemesh(Th1, [x+eps*(u1-x),y+eps*(u2-y)]);
+    cout << "it(" << steps << ") " << "checkmovemesh returns "
+      << minarea << endl;
+    if (minarea > 0) {
+      cout << "scaling facor: " << eps << endl;
+      break;
+    }
+    eps /= 1.5;
+  }
+  mesh Th2 = movemesh(Th1, [x+eps*(u1-x),y+eps*(u2-y)]);
+  cout << "Total area( AFTER ): " + Th2.measure << endl;
+  plot(Th1, Th2, wait=debug, cmm="p="+ p +", scaling factor is used: " + eps,
+    ps="output/img/exp3.eps");
+}
