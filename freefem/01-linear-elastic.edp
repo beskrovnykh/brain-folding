@@ -5,9 +5,6 @@ int size = 30;
 real p = 1.;
 real mu = 1.;
 
-macro n1(x,y)(x/sqrt(x*x+y*y)) //
-macro n2(x,y)(y/sqrt(x*x+y*y)) //
-
 macro a(u1,u2,v1,v2)(mu*(
     dx(u1)*dx(v1)
   + dy(u1)*dy(v1)
