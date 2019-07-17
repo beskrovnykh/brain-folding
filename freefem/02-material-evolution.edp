@@ -1,0 +1,162 @@
+verbosity = 1;
+
+// Parameters
+real p = 0.76;
+real mu = 1.;
+real w0 = 1.;
+real endtime = 1.;
+int meshsize = 15;
+real dt = 0.01;
+real eps = 0.1;
+
+bool debug = false;
+
+// Macros
+macro tt() endtime/dt // Number of time intervals
+
+macro a(u1, u2, v1, v2, w)(mu*w*(
+    dx(u1)*dx(v1)
+  + dy(u1)*dy(v1)
+  + dx(u2)*dx(v2)
+  + dy(u2)*dy(v2)
+  )) //
+
+macro du(u1, u2)(
+    pow(dx(u1), 2)
+  + pow(dx(u2), 2)
+  + pow(dy(u1), 2)
+  + pow(dy(u2), 2)
+  ) //
+
+macro h(u1, u2, w)(mu*du(u1, u2)*w) //
+
+border Gamma1(t=0, pi/2){
+  x=cos(t);
+  y=sin(t);
+};
+
+border Gamma2(t=pi/2, 2*pi){
+  x=cos(t);
+  y=sin(t);
+};
+
+// Meshes. There are two kinds of meshes
+macro circle(sz) buildmesh(Gamma1(2*sz) + Gamma2(4*sz)); //
+mesh Th  = circle(meshsize) // 1. Static unchanged
+mesh TMh = circle(meshsize) // 2. Moving material
+
+// The space of FE functions defined on stationary mesh Th
+fespace Vh(Th, P2);
+Vh u1, u2; // Unknown functions, u1 and u2 describes movement of materail particles
+Vh v1, v2; // Test functions, is needed for weak formulation of the problem
+Vh wprev, wnext; // Unknown functions, w describes growth i.e. growh factor
+
+// The space of FE functions defined on moving material mesh TMh
+fespace VMh(TMh, P2);
+// This space is introduced to visualize the solution on each time step
+
+// System of elasticity equations  parameterized by wprev scalar quantity
+problem elasticity([u1, u2], [v1, v2]) =
+  - int2d(Th)(a(u1, u2, v1, v2, wprev))
+  + int1d(Th, Gamma2)(mu*p*wprev*(v1*N.x+v2*N.y))
+  + on(Gamma1, u1=x)
+  + on(Gamma1, u2=y);
+
+bool watchstress = false;
+bool watchgrowth = false;
+
+func int plotmaterial(real time) {
+  // Plot size
+  real sz = 1.5;
+  // Macro to plot material mesh
+  macro pltm(TT, txt) {
+    plot(TT, wait=debug, value=1, fill=1,
+      bb=[[-sz, -sz], [sz,  sz]], cmm=txt);
+  } //
+  // Macro to safety plot material lagrangian functions
+  macro pltf(TT, ff, txt) {
+    VMh fm; real[int] tmp(ff[].n); tmp = ff[]; fm[] = tmp;
+    plot(TT, fm, wait=debug, value=1, fill=1,
+      bb=[[-sz, -sz], [sz,  sz]], cmm=txt);
+  } //
+  if (!time) {
+    pltm(TMh, "Initial state: t = 0");
+    return 1;
+  }
+  real minarea = checkmovemesh(Th, [
+    x+eps*(u1-x),
+    y+eps*(u2-y)
+  ]);
+  if (minarea < 0) {
+    cout << "Min area is negative, t = " + time << endl;
+    return 0;
+  }
+  // Define moving materail mesh on the Th basis
+  TMh = movemesh(Th, [
+    x+eps*(u1-x),
+    y+eps*(u2-y)
+  ]);
+  Vh stress = sqrt(du(u1,u2));
+  // Plot either gradient u or growth factor or material mesh
+  if (watchstress) {
+    pltf(TMh, stress,
+      "Stress: eps = " + eps + ", t = " + time);
+  } else if (watchgrowth) {
+    pltf(TMh, wnext,
+      "Growth factor: eps = " + eps + ", t = " + time);
+  } else {
+    pltm(TMh,
+      "Material mesh: eps = " + eps + ", t = " + time);
+  }
+  return 1;
+}
+
+// Define arrays of FE functions to keep the solution of the problem
+Vh[int] wt(tt+1), ut1(tt+1), ut2(tt+1);
+
+// Define array of time steps
+real[int] times(0:tt); times /= tt; times *= endtime;
+
+// Main function that solves the problem
+func int solvematerialevolution() {
+  wprev = w0; wt[0] = wprev;
+  plotmaterial(0);
+  for (int ts = 0; ts < tt; ts++) {
+      elasticity;
+      wnext = wprev - dt*h(u1, u2, wprev);
+      plotmaterial(times[ts+1]);
+      wt[ts+1] = wnext;
+      ut1[ts] = u1;
+      ut2[ts] = u2;
+      wprev = wnext;
+    }
+    ut1[tt] = ut1[tt-1];
+    ut2[tt] = ut2[tt-1];
+    return 1;
+}
+
+solvematerialevolution();
+
+// Macros to compute determinant of grad of the (u1(x,y), u2(x,y), 0) map
+macro det(u1,u2) dx(u1)*dy(u2) - dx(u2)*dy(u1) //
+
+// Init dynamic scalar quantities to visualize by external visualize tool
+real[int] areas(tt+1), wmins(tt+1);
+for (int ts = 0; ts < tt; ts++) {
+  areas[ts] = int2d(Th)(det(ut1[ts], ut2[ts]));
+  wmins[ts] = wt[ts][].min;
+}
+
+// Dump pair of arrays to the external file
+string delim = "   ";
+macro dump(name, arr1, arr2) {
+  assert(arr1.n == arr2.n);
+  ofstream ff("../output/dat/" + name);
+  for (int i = 0; i < arr1.n; i++) {
+    ff << arr1[i] << delim << arr2[i] << endl;
+  }
+} //
+
+// Call dump twice for wmin and areas arrays
+dump("wmins-T-" + tt + ".dat", times, wmins)
+dump("areas-T-" + tt + ".dat", times, areas)
