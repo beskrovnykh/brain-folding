@@ -1,18 +1,16 @@
+include "getARGV.idp"
 verbosity = 1;
-
-// Parameters
-real p = 0.76;
-real mu = 1.;
-real w0 = 1.;
-real endtime = 1.;
-int meshsize = 15;
-real dt = 0.01;
-real eps = 0.1;
-
 bool debug = false;
 
-// Macros
-macro tt() endtime/dt // Number of time intervals
+// Parameters
+real p = getARGV("-p", 0.76);
+real mu = getARGV("-mu", 1.0);
+real w0 = getARGV("-w0", 1.0);
+real endtime = getARGV("-T", 1.0);
+int meshsize = getARGV("-nn", 15);
+int tt = getARGV("-tt", 10);
+
+real eps = 0.1;
 
 macro a(u1, u2, v1, v2, w)(mu*w*(
     dx(u1)*dx(v1)
@@ -120,7 +118,7 @@ real[int] times(0:tt); times /= tt; times *= endtime;
 // Main function that solves the problem
 func int solvematerialevolution() {
   wprev = w0; wt[0] = wprev;
-  plotmaterial(0);
+  real dt = endtime / tt;
   for (int ts = 0; ts < tt; ts++) {
       elasticity;
       wnext = wprev - dt*h(u1, u2, wprev);
@@ -136,6 +134,8 @@ func int solvematerialevolution() {
 }
 
 solvematerialevolution();
+
+cout << "Solve process successfully terminated" << endl;
 
 // Macros to compute determinant of grad of the (u1(x,y), u2(x,y), 0) map
 macro det(u1,u2) dx(u1)*dy(u2) - dx(u2)*dy(u1) //
