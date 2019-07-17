@@ -2,14 +2,23 @@ include "getARGV.idp"
 verbosity = 1;
 bool debug = false;
 
-// Parameters
+// Pressure
 real p = getARGV("-p", 0.76);
+// Elastic material factor
 real mu = getARGV("-mu", 1.0);
+// Initial growth factor
 real w0 = getARGV("-w0", 1.0);
-real endtime = getARGV("-T", 1.0);
-int meshsize = getARGV("-nn", 15);
+// End time
+real T = getARGV("-T", 1.0);
+// Number of boundary points
+int nn = getARGV("-nn", 15);
+// Number of time intervals (time points - 1)
 int tt = getARGV("-tt", 10);
-
+// Output directory for export plots and data files
+string outdir = getARGV("-o", ""); // No subfolder of output folder by default
+// File postfix to eliminate file duplication when export
+string postfix = getARGV("-p", ""); // No postfix by default
+// Const to eliminate flipping area whem movemesh is called
 real eps = 0.1;
 
 macro a(u1, u2, v1, v2, w)(mu*w*(
@@ -40,8 +49,8 @@ border Gamma2(t=pi/2, 2*pi){
 
 // Meshes. There are two kinds of meshes
 macro circle(sz) buildmesh(Gamma1(2*sz) + Gamma2(4*sz)); //
-mesh Th  = circle(meshsize) // 1. Static unchanged
-mesh TMh = circle(meshsize) // 2. Moving material
+mesh Th  = circle(nn) // 1. Static unchanged
+mesh TMh = circle(nn) // 2. Moving material
 
 // The space of FE functions defined on stationary mesh Th
 fespace Vh(Th, P2);
@@ -113,12 +122,12 @@ func int plotmaterial(real time) {
 Vh[int] wt(tt+1), ut1(tt+1), ut2(tt+1);
 
 // Define array of time steps
-real[int] times(0:tt); times /= tt; times *= endtime;
+real[int] times(0:tt); times /= tt; times *= T;
 
 // Main function that solves the problem
 func int solvematerialevolution() {
   wprev = w0; wt[0] = wprev;
-  real dt = endtime / tt;
+  real dt = T / tt;
   for (int ts = 0; ts < tt; ts++) {
       elasticity;
       wnext = wprev - dt*h(u1, u2, wprev);
@@ -142,21 +151,33 @@ macro det(u1,u2) dx(u1)*dy(u2) - dx(u2)*dy(u1) //
 
 // Init dynamic scalar quantities to visualize by external visualize tool
 real[int] areas(tt+1), wmins(tt+1);
-for (int ts = 0; ts < tt; ts++) {
+for (int ts = 0; ts < tt + 1; ts++) {
   areas[ts] = int2d(Th)(det(ut1[ts], ut2[ts]));
   wmins[ts] = wt[ts][].min;
 }
 
-// Dump pair of arrays to the external file
+// Dump headline to the top of the dat file
+macro dumphead(ff) {
+  ff << "tt=" << tt << " nn=" << nn
+      << " T=" << T << " w0=" << w0
+      << " mu=" << mu << " p=" << p
+      << " eps=" << eps
+      << endl;
+} //
+
+// Dump pair of arrays to the dat file
 string delim = "   ";
 macro dump(name, arr1, arr2) {
   assert(arr1.n == arr2.n);
-  ofstream ff("../output/dat/" + name);
+  ofstream ff("../output/data/" + name);
+  dumphead(ff)
   for (int i = 0; i < arr1.n; i++) {
     ff << arr1[i] << delim << arr2[i] << endl;
   }
 } //
 
+if (outdir != "") outdir = outdir + "/";
+if (postfix != "") postfix = "-" + postfix;
 // Call dump twice for wmin and areas arrays
-dump("wmins-T-" + tt + ".dat", times, wmins)
-dump("areas-T-" + tt + ".dat", times, areas)
+dump(outdir + "time-w_min" + postfix + ".dat", times, wmins)
+dump(outdir + "time-area" + postfix + ".dat", times, areas)
