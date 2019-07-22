@@ -1,6 +1,6 @@
 include "getARGV.idp"
 verbosity = 1;
-bool debug = false;
+bool debug = true;
 
 // Pressure
 real p = getARGV("-p", 0.76);
@@ -9,17 +9,19 @@ real mu = getARGV("-mu", 1.0);
 // Initial growth factor
 real w0 = getARGV("-w0", 1.0);
 // End time
-real T = getARGV("-T", 1.0);
-// Number of boundary points
+real T = getARGV("-T", 0.81);
+// Number of boundary points`
 int nn = getARGV("-nn", 15);
 // Number of time intervals (time points - 1)
 int tt = getARGV("-tt", 10);
-// Output directory for export plots and data files
+// Subdirectory of output directory to export plots and data files
 string outdir = getARGV("-o", ""); // No subfolder of output folder by default
 // File postfix to eliminate file duplication when export
-string postfix = getARGV("-p", ""); // No postfix by default
+string pf = getARGV("-pf", ""); // No postfix by default
 // Const to eliminate flipping area whem movemesh is called
-real eps = 0.1;
+real eps = getARGV("-eps", 0.1);
+// Plot number is the limit of plot during time iterations
+int pn = getARGV("-pn", 0);
 
 macro a(u1, u2, v1, v2, w)(mu*w*(
     dx(u1)*dx(v1)
@@ -48,9 +50,11 @@ border Gamma2(t=pi/2, 2*pi){
 };
 
 // Meshes. There are two kinds of meshes
-macro circle(sz) buildmesh(Gamma1(2*sz) + Gamma2(4*sz)); //
+macro circle(sz) buildmesh(Gamma1(2*sz) + Gamma2(2*sz)); //
 mesh Th  = circle(nn) // 1. Static unchanged
 mesh TMh = circle(nn) // 2. Moving material
+
+plot(Th, wait=true);
 
 // The space of FE functions defined on stationary mesh Th
 fespace Vh(Th, P2);
@@ -63,16 +67,45 @@ fespace VMh(TMh, P2);
 // This space is introduced to visualize the solution on each time step
 
 // System of elasticity equations  parameterized by wprev scalar quantity
-problem elasticity([u1, u2], [v1, v2]) =
+problem elasticity([u1, u2], [v1, v2], solver=GMRES) =
   - int2d(Th)(a(u1, u2, v1, v2, wprev))
   + int1d(Th, Gamma2)(mu*p*wprev*(v1*N.x+v2*N.y))
   + on(Gamma1, u1=x)
   + on(Gamma1, u2=y);
 
-bool watchstress = false;
-bool watchgrowth = false;
+// Helps to choose save ps or not, pn is the plot number,
+// am is the helper array of timesteps whe we want to save images
+func int[int] timestepstosave() {
+  assert(pn >= 0);
+  int[int] am(pn);
+  if (pn == 0) { return am; }
+  if (pn == 1) { am[0] = 0.; return am; }
+  for (int i = 0; i < pn; i++) {
+    am[i] = int(i*tt*1./(pn - 1));
+  }
+  return am;
+}
 
-func int plotmaterial(real time) {
+int[int] am = timestepstosave();
+
+func bool shouldsaveps(int ts, int[int]& am) {
+  bool res = false;
+  for (int i = 0; i < am.n; i++) {
+    if (am[i] == ts) {
+      return true;
+    }
+  }
+  return res;
+}
+
+func string padzeros(int num) {
+  int w = string(tt).length;
+  int pw = 10^w;
+  string s = num % pw + pw;
+  return s(1:s.length);
+}
+
+func int plotmaterial(real time, int ts) {
   // Plot size
   real sz = 1.5;
   // Macro to plot material mesh
@@ -80,22 +113,26 @@ func int plotmaterial(real time) {
     plot(TT, wait=debug, value=1, fill=1,
       bb=[[-sz, -sz], [sz,  sz]], cmm=txt);
   } //
-  // Macro to safety plot material lagrangian functions
-  macro pltf(TT, ff, txt) {
+  // Macro to 'safety' plot Lagrangian functions
+  macro pltf(TT, ff, txt, ii) {
     VMh fm; real[int] tmp(ff[].n); tmp = ff[]; fm[] = tmp;
     plot(TT, fm, wait=debug, value=1, fill=1,
-      bb=[[-sz, -sz], [sz,  sz]], cmm=txt);
+      bb=[[-sz, -sz], [sz,  sz]], cmm=txt, WindowIndex=ii);
   } //
-  if (!time) {
-    pltm(TMh, "Initial state: t = 0");
-    return 1;
-  }
+  // Macro to 'safety' plot Lagrangian functions and save to ps file
+  macro spltf(TT, ff, txt, fn) {
+    VMh fm; real[int] tmp(ff[].n); tmp = ff[]; fm[] = tmp;
+    plot(TT, fm, value=1, fill=1,
+      bb=[[-sz, -sz], [sz,  sz]], wait=debug, cmm=txt, ps=fn);
+  } //
   real minarea = checkmovemesh(Th, [
     x+eps*(u1-x),
     y+eps*(u2-y)
   ]);
   if (minarea < 0) {
-    cout << "Min area is negative, t = " + time << endl;
+    cout << "Warning: min area is negative, eps = " + eps +
+     ", t = " + time +", ts = " + ts << endl;
+    cout << "Not able to plot." << endl;
     return 0;
   }
   // Define moving materail mesh on the Th basis
@@ -104,19 +141,45 @@ func int plotmaterial(real time) {
     y+eps*(u2-y)
   ]);
   Vh stress = sqrt(du(u1,u2));
-  // Plot either gradient u or growth factor or material mesh
-  if (watchstress) {
-    pltf(TMh, stress,
-      "Stress: eps = " + eps + ", t = " + time);
-  } else if (watchgrowth) {
-    pltf(TMh, wnext,
-      "Growth factor: eps = " + eps + ", t = " + time);
-  } else {
-    pltm(TMh,
-      "Material mesh: eps = " + eps + ", t = " + time);
+  string path = "../output/";
+  string pfx = (pf != "") ?
+    "-" + pf :
+    "";
+  if (outdir != "") path = path + outdir + "/ps/";
+  // Plot stress
+  {
+    string fullpath =  path + "stress-" + padzeros(ts) + pfx + ".ps";
+    string text = "Stress: eps = " + eps + ", t = " + time;
+    if (shouldsaveps(ts, am)) {
+      spltf(TMh, stress, text, fullpath)
+    } else {
+      pltf(TMh, stress, text, 1)
+    }
+  }
+  // Plot growth factor
+  {
+    string fullpath = path + "growth_factor-" + padzeros(ts) + pfx + ".ps";
+    string text = "Growth factor: eps = " + eps + ", t = " + time;
+    if (shouldsaveps(ts, am)) {
+      spltf(TMh, wprev, text, fullpath)
+    } else {
+      pltf(TMh, wprev, text, 2)
+    }
   }
   return 1;
 }
+
+// Macros to compute determinant of grad of the (u1(x,y), u2(x,y), 0) map
+macro det(u1, u2) dx(u1)*dy(u2) - dx(u2)*dy(u1) //
+
+// Macros to compute volume of deformed state
+macro vol(u1, u2) int2d(Th)(det(u1, u2)) //
+
+// L2-norm vectorial case
+macro ltwo(u1, u2) sqrt(int2d(Th)(pow(u1,2)+pow(u2,2))) //
+
+// L2-norm scalar case
+macro scltwo(u) sqrt(int2d(Th)(pow(u,2))) //
 
 // Define arrays of FE functions to keep the solution of the problem
 Vh[int] wt(tt+1), ut1(tt+1), ut2(tt+1);
@@ -127,33 +190,36 @@ real[int] times(0:tt); times /= tt; times *= T;
 // Main function that solves the problem
 func int solvematerialevolution() {
   wprev = w0; wt[0] = wprev;
+  cout << "Area (BEFORE): " << int2d(Th)(1) << endl;
+  cout << "Growth factor (BEFORE): w_min = " << wprev[].min << endl;
   real dt = T / tt;
   for (int ts = 0; ts < tt; ts++) {
+      cout << "Solve process: t = " + times[ts] + ", ts = " + ts << endl;
       elasticity;
+      cout << "Success: area = " << vol(u1, u2) << endl;
+      plotmaterial(times[ts], ts);
       wnext = wprev - dt*h(u1, u2, wprev);
-      plotmaterial(times[ts+1]);
-      wt[ts+1] = wnext;
-      ut1[ts] = u1;
-      ut2[ts] = u2;
+      cout << "Growth factor, w_min = " << wnext[].min << endl;
+      wt[ts+1] = wnext; ut1[ts] = u1; ut2[ts] = u2;
+      Th = adaptmesh(Th, wprev);
       wprev = wnext;
     }
-    ut1[tt] = ut1[tt-1];
-    ut2[tt] = ut2[tt-1];
+    ut1[tt] = ut1[tt-1]; ut2[tt] = ut2[tt-1];
+    plotmaterial(times[tt], tt);
+    cout << "Solve process successfully terminated" << endl;
     return 1;
 }
 
 solvematerialevolution();
 
-cout << "Solve process successfully terminated" << endl;
-
-// Macros to compute determinant of grad of the (u1(x,y), u2(x,y), 0) map
-macro det(u1,u2) dx(u1)*dy(u2) - dx(u2)*dy(u1) //
-
 // Init dynamic scalar quantities to visualize by external visualize tool
-real[int] areas(tt+1), wmins(tt+1);
+real[int] areas(tt+1), wmins(tt+1), wmaxs(tt+1), wl2(tt+1), ul2(tt+1);
 for (int ts = 0; ts < tt + 1; ts++) {
-  areas[ts] = int2d(Th)(det(ut1[ts], ut2[ts]));
+  areas[ts] = vol(ut1[ts], ut2[ts]);
   wmins[ts] = wt[ts][].min;
+  wmaxs[ts] = wt[ts][].max;
+  ul2[ts] = ltwo(ut1[ts], ut2[ts]);
+  wl2[ts] = scltwo(wt[ts]);
 }
 
 // Dump headline to the top of the dat file
@@ -167,17 +233,23 @@ macro dumphead(ff) {
 
 // Dump pair of arrays to the dat file
 string delim = "   ";
-macro dump(name, arr1, arr2) {
+macro dump(fn, arr1, arr2) {
   assert(arr1.n == arr2.n);
-  ofstream ff("../output/data/" + name);
+  string fdir = (outdir != "") ?
+    "../output/" + outdir + "/dat/" :
+    "../output/";
+  string fpostfix = (pf != "") ?
+    "-" + pf : "";
+  ofstream ff(fdir + fn + fpostfix + ".dat");
   dumphead(ff)
   for (int i = 0; i < arr1.n; i++) {
     ff << arr1[i] << delim << arr2[i] << endl;
   }
 } //
 
-if (outdir != "") outdir = outdir + "/";
-if (postfix != "") postfix = "-" + postfix;
 // Call dump twice for wmin and areas arrays
-dump(outdir + "time-w_min" + postfix + ".dat", times, wmins)
-dump(outdir + "time-area" + postfix + ".dat", times, areas)
+dump("time-w_min", times, wmins)
+dump("time-w_max", times, wmaxs)
+dump("time-area", times, areas)
+dump("time-u_norm", times, ul2)
+dump("time-w_norm", times, wl2)
