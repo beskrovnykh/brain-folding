@@ -1,5 +1,4 @@
-*.log
-*.eps
-*.ps
 *.idea
 *.dat
+*pyc
+output/*
