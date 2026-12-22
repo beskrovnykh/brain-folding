@@ -84,9 +84,9 @@ After that `w` turns negative, the elasticity problem degenerates and GMRES stop
 
 So the discrete scheme does not converge in time. The likely reason is the stress singularity at the boundary
 junctions: each mesh adaptation resolves the singular point better, the computed `|grad u|` there grows,
-and the explicit step drives `w` below zero sooner. This is the same failing convergence test that the
-July 2019 history records, and it is why the problem needs regularization near the boundary,
-as in the paper above.
+and the explicit step drives `w` below zero sooner. (The July 2019 history also has a failing convergence
+test, but that one was caused by a mesh reset inside the test and was fixed.) A model without such
+singular behaviour needs a regularized formulation, which is the subject of the paper above.
 
 ### Reproduce
 
