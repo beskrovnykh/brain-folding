@@ -1,0 +1,1528 @@
+-- FreeFem++ v4.17 (Sun Jul 19 15:05:54 UTC 2026 - git no git)
+   file : 04-incompressible-growth.edp
+ Load: lg_fem lg_mesh lg_mesh3 eigenvalue 
+    1 : // Isotropic growth of a 2D incompressible neo-Hookean material (Plotnikov's model, d = 2).
+    2 : //   div(grad u + p cof grad u) = 0,   det grad u = w^2,   w'/w = 2 kappa w^2 (1 + p),
+    3 : //   (grad u + p cof grad u) n = -P cof(grad u) n on the arc (follower pressure).
+    4 : // Quarter disk with symmetry conditions. Load cycle: pressure P(theta) on for t < T1, then removed.
+    5 : // theta is the polar angle of the material point in the reference disk.
+    6 : // a, b, c, e below are the components of grad u = [[a, b], [c, e]].
+    7 : include "getARGV.idp" // for gestion of FreeFem++ argument and in version 3.10-1 FH
+    2 :  // F. Hecht 
+    3 :  // Usage:  getARGV(n,defaultvalue) // get the fist used default valeu
+    4 :  //  or     getARGV(after,defaultvalue) // get the arg after after 
+    5 :  // the type of delfaut value given the return type: int,double, string
+    6 :  // Modif version 3.54-2  Jan 2018 (add ones include)
+    7 :  IFMACRO(!getARGVidp)
+    8 &  NewMacro getARGVidp 1  EndMacro
+ /* Warning the // comment do not work if some windows macro F. Hecht 
+    9 &    no end !!! */
+   10 &  func int usedARGV(int n)
+   11 & {
+   12 &   int k=1,ii=1,kk=1,ret=-1;
+   13 &   for(int i=1;i<ARGV.n;++i)
+   14 &    {
+   15 &    /* cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   16 &          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   17 &        if(ARGV[i]=="-v") i++;
+   18 &        else if(ARGV[i]=="-fglut") i++;
+   19 &        else if(ARGV[i]=="-ffg") i++;
+   20 &        else if(ARGV[i]=="-glut") i++;
+   21 &        else if(ARGV[i]=="-f") i++;
+   22 &        else if(ARGV[i]=="-nw") ii;
+   23 &        else if(ARGV[i]=="-wait") ii;
+   24 &        else if(ARGV[i]=="-ne") ii;
+   25 &        else if(ARGV[i]=="-cd") ii;
+   26 &        /*else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   27 &        else if(i==1) ii;
+   28 &        else if(kk++==n) {ret=i;}
+   29 &       /* else cout << " +++ \n";*/
+   30 &      }
+   31 &    /*  cout << ret << endl;*/
+   32 &     return ret;
+   33 & }
+   34 & 
+   35 & func int usedARGV(string after)
+   36 & {
+   37 &   int ret=-1;
+   38 &   for(int i=ARGV.n-1;i>=0;--i)        
+   39 &        if(ARGV[i]==after) { ret=++i; break;}
+   40 &   if(ARGV.n<ret) ret=-1;
+   41 &   return ret;
+   42 & }
+   43 & 
+   44 & func int getARGV(int n,int default)
+   45 & {
+   46 &    int d=default;
+   47 &    int k=usedARGV(n);
+   48 &    if(k>0) d=strtol(ARGV[k]);
+   49 &     return d;
+   50 & }
+   51 & func real getARGV(int n,real default)
+   52 & {
+   53 &    real d=default;
+   54 &    int k=usedARGV(n);
+   55 &    if(k>0) d=strtod(ARGV[k]);
+   56 &    return d;
+   57 & }
+   58 & func string getARGV(int n,string default)
+   59 & {
+   60 &    string d=default;
+   61 &    int k=usedARGV(n);
+   62 &    if(k>0) d=ARGV[k];
+   63 &     return d;
+   64 & }
+   65 & 
+   66 & func int getARGV(string after,int default)
+   67 & {
+   68 &    int d=default;
+   69 &    int k=usedARGV(after);
+   70 &    if(k>0) d=strtol(ARGV[k]);
+   71 &     return d;
+   72 & }
+   73 & func real getARGV(string after,real default)
+   74 & {
+   75 &    real d=default;
+   76 &    int k=usedARGV(after);
+   77 &    if(k>0) d=strtod(ARGV[k]);
+   78 &    return d;
+   79 & }
+   80 & func string getARGV(string after,string default)
+   81 & {
+   82 &    string d=default;
+   83 &    int k=usedARGV(after);
+   84 &    if(k>0) d=ARGV[k];
+   85 &     return d;
+   86 & }
+   87 & 
+   88 & /*
+   89 & cout << getARGV(1,100) << endl;
+   90 & cout << getARGV(2,200.) << endl;
+   91 & cout << getARGV(3,"300.000") << endl;
+   92 & cout << getARGV("-n"," xxx") << endl;
+   93 & */
+   94 & ENDIFMACRO
+    8 @  NewMacro getARGVidp 1  EndMacro
+   10 @  /** Warning the // comment do not work if some windows macro F. Hecht 
+   11 @    no end !!! */
+   12 @  func int usedARGV(int n)
+   13 @ {
+   14 @   int k=1,ii=1,kk=1,ret=-1;
+   15 @   for(int i=1;i<ARGV.n;++i)
+   16 @    {
+   17 @    /** cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   18 @          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   19 @        if(ARGV[i]=="-v") i++;
+   20 @        else if(ARGV[i]=="-fglut") i++;
+   21 @        else if(ARGV[i]=="-ffg") i++;
+   22 @        else if(ARGV[i]=="-glut") i++;
+   23 @        else if(ARGV[i]=="-f") i++;
+   24 @        else if(ARGV[i]=="-nw") ii;
+   25 @        else if(ARGV[i]=="-wait") ii;
+   26 @        else if(ARGV[i]=="-ne") ii;
+   27 @        else if(ARGV[i]=="-cd") ii;
+   28 @        /**else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   29 @        else if(i==1) ii;
+   30 @        else if(kk++==n) {ret=i;}
+   31 @       /** else cout << " +++ \n";*/
+   32 @      }
+   33 @    /**  cout << ret << endl;*/
+   34 @     return ret;
+   35 @ }
+   36 @ 
+   37 @ func int usedARGV(string after)
+   38 @ {
+   39 @   int ret=-1;
+   40 @   for(int i=ARGV.n-1;i>=0;--i)        
+   41 @        if(ARGV[i]==after) { ret=++i; break;}
+   42 @   if(ARGV.n<ret) ret=-1;
+   43 @   return ret;
+   44 @ }
+   45 @ 
+   46 @ func int getARGV(int n,int default)
+   47 @ {
+   48 @    int d=default;
+   49 @    int k=usedARGV(n);
+   50 @    if(k>0) d=strtol(ARGV[k]);
+   51 @     return d;
+   52 @ }
+   53 @ func real getARGV(int n,real default)
+   54 @ {
+   55 @    real d=default;
+   56 @    int k=usedARGV(n);
+   57 @    if(k>0) d=strtod(ARGV[k]);
+   58 @    return d;
+   59 @ }
+   60 @ func string getARGV(int n,string default)
+   61 @ {
+   62 @    string d=default;
+   63 @    int k=usedARGV(n);
+   64 @    if(k>0) d=ARGV[k];
+   65 @     return d;
+   66 @ }
+   67 @ 
+   68 @ func int getARGV(string after,int default)
+   69 @ {
+   70 @    int d=default;
+   71 @    int k=usedARGV(after);
+   72 @    if(k>0) d=strtol(ARGV[k]);
+   73 @     return d;
+   74 @ }
+   75 @ func real getARGV(string after,real default)
+   76 @ {
+   77 @    real d=default;
+   78 @    int k=usedARGV(after);
+   79 @    if(k>0) d=strtod(ARGV[k]);
+   80 @    return d;
+   81 @ }
+   82 @ func string getARGV(string after,string default)
+   83 @ {
+   84 @    string d=default;
+   85 @    int k=usedARGV(after);
+   86 @    if(k>0) d=ARGV[k];
+   87 @     return d;
+   88 @ }
+   89 @ 
+   90 @ /**
+   91 @ cout << getARGV(1,100) << endl;
+   92 @ cout << getARGV(2,200.) << endl;
+   93 @ cout << getARGV(3,"300.000") << endl;
+   94 @ cout << getARGV("-n"," xxx") << endl;
+   95 @ */
+   96 @ 
+   95 : //
+   96 : 
+    8 : real P0 = getARGV("-P0", 0.2);
+ *** Warning  The identifier P0 hide a Global identifier  
+     // pressure amplitude
+    9 : real kap = getARGV("-k", 1.0);     // growth rate kappa, a(s) = kappa s
+   10 : real T1 = getARGV("-T1", 1.0);     // load is on for t < T1
+   11 : real Tr = getARGV("-Tr", 0.1);     // linear unloading ramp
+   12 : real T = getARGV("-T", 4.0);       // final time
+   13 : int nn = getARGV("-nn", 20);       // boundary divisions per unit length
+   14 : int tt = getARGV("-tt", 200);      // time steps
+   15 : real an = getARGV("-an", 1.0);     // anisotropy of the load: P = P0 (1 + an cos 2 theta)
+   16 : string expdir = getARGV("-x", ""); // export folder ("" = no export)
+   17 : 
+   18 : border arc(s = 0, pi/2) { x = cos(s); y = sin(s); label = 1; }
+   19 : border lft(s = 1, 0) { x = 0; y = s; label = 3; }
+   20 : border bot(s = 0, 1) { x = s; y = 0; label = 2; }
+   21 : mesh Th = buildmesh(arc(nn*pi/2) + lft(nn) + bot(nn));
+   22 : 
+   23 : fespace Vh(Th, P2); fespace Qh(Th, P1);
+   24 : Vh u1 = x, u2 = y, du1, du2, v1, v2;
+   25 : Qh p = -1, dp, q, w = 1;
+   26 : 
+   27 : macro a() dx(u1) // 
+   28 : macro b() dy(u1) // 
+   29 : macro c() dx(u2) // 
+   30 : macro e() dy(u2) // 
+   31 : real pon = 1;
+   32 : func Pb = P0*(1 + an*(x^2 - y^2))*pon;
+   33 : 
+   34 : problem newton([du1, du2, dp], [v1, v2, q], solver = sparsesolver) =
+   35 :     int2d(Th)( (dx(du1) + dp*e   dy(u2)  + p*dy(du2))*dx(v1) + (dy(du1) - dp*c   dx(u2)  - p*dx(du2))*dy(v1)
+   36 :              + (dx(du2) - dp*b   dy(u1)  - p*dy(du1))*dx(v2) + (dy(du2) + dp*a   dx(u1)  + p*dx(du1))*dy(v2)
+   37 :              + (e   dy(u2) *dx(du1) - c   dx(u2) *dy(du1) - b   dy(u1) *dx(du2) + a   dx(u1) *dy(du2))*q - 1e-12*dp*q )
+   38 :   + int1d(Th, 1)( Pb*( (dy(du2)*N.x - dx(du2)*N.y)*v1 + (-dy(du1)*N.x + dx(du1)*N.y)*v2 ) )
+   39 :   + int2d(Th)( (a   dx(u1)  + p*e   dy(u2) )*dx(v1) + (b   dy(u1)  - p*c   dx(u2) )*dy(v1) + (c   dx(u2)  - p*b   dy(u1) )*dx(v2) + (e   dy(u2)  + p*a   dx(u1) )*dy(v2)
+   40 :              + (a   dx(u1) *e   dy(u2)  - b   dy(u1) *c   dx(u2)  - w^2)*q )
+   41 :   + int1d(Th, 1)( Pb*( (e   dy(u2) *N.x - c   dx(u2) *N.y)*v1 + (-b   dy(u1) *N.x + a   dx(u1) *N.y)*v2 ) )
+   42 :   + on(2, du2 = 0) + on(3, du1 = 0);
+   43 : 
+   44 : real dt = T/tt;
+   45 : string hname = "/dev/null";
+   46 : if (expdir != "") hname = expdir + "/history.dat";
+   47 : ofstream hist(hname);
+   48 : // snapshot: P1 vertices (reference x, y, deformed u1, u2, growth w, pressure p) and triangles
+   49 : func int snapshot(string name) {
+   50 :   Qh U1 = u1, U2 = u2;
+   51 :   ofstream f(expdir + "/" + name + ".dat");
+   52 :   f << Th.nv << " " << Th.nt << endl;
+   53 :   for (int i = 0; i < Th.nv; i++)
+   54 :     f << Th(i).x << " " << Th(i).y << " " << U1[][i] << " " << U2[][i] << " " << w[][i] << " " << p[][i] << endl;
+   55 :   for (int k = 0; k < Th.nt; k++)
+   56 :     f << Th[k][0] << " " << Th[k][1] << " " << Th[k][2] << endl;
+   57 :   return 0;
+   58 : }
+   59 : for (int ts = 0; ts <= tt; ts++) {
+   60 :   real t = ts*dt;
+   61 :   pon = (t < T1) ? 1. : max(0., 1. - (t - T1)/Tr);
+   62 :   int it; real err = 1;
+   63 :   for (it = 0; it < 30 && err > 1e-10; it++) {
+   64 :     newton; u1[] += du1[]; u2[] += du2[]; p[] += dp[];
+   65 :     err = max(du1[].linfty, du2[].linfty);
+   66 :   }
+   67 :   if (err > 1e-8) { cout << "Newton failed at t = " << t << " err = " << err << endl; break; }
+   68 :   real area = 4*int2d(Th)(a   dx(u1) *e   dy(u2)  - b   dy(u1) *c   dx(u2) );
+ *** Warning  The identifier area hide a Global identifier  
+
+   69 :   real conf = int2d(Th)((a   dx(u1)  - e   dy(u2) )^2 + (b   dy(u1)  + c   dx(u2) )^2);
+   70 :   Qh dev = abs(1 + p);
+   71 :   if (expdir != "") {
+   72 :     hist << t << " " << pon << " " << u1(1, 0) << " " << u2(0, 1) << " " << area/pi << " " << w[].min << " "
+   73 :           << w[].max << " " << dev[].max << " " << conf << endl;
+   74 :     if (ts == 0) snapshot("snap-t0");
+   75 :     if (abs(t - T1) < dt/2) snapshot("snap-loaded");
+   76 :     if (ts == tt) snapshot("snap-final");
+   77 :   }
+   78 :   if (ts % max(1, tt/40) == 0 || ts == tt)
+   79 :     cout << "t= " << t << " load= " << pon << " Rx= " << u1(1, 0) << " Ry= " << u2(0, 1)
+   80 :          << " area/pi= " << area/pi << " wmin= " << w[].min << " wmax= " << w[].max
+   81 :          << " max|1+p|= " << dev[].max << " conf= " << conf << " it= " << it << endl;
+   82 :   Qh g = 2*kap*w^2*(1 + p);
+   83 :   w = w*exp(dt*g);  // exponential step with frozen coefficient 2 kappa w^2 (1+p): first order, keeps w > 0
+   84 : }
+   85 :  sizestack + 1024 =12672  ( 11648 )
+
+  --  mesh:  Nb of Triangles =    729, Nb of Vertices 401
+  -- Solve : 
+          min -0.0715381  max -1.64601e-34
+          min -1.09824e-32  max 0.0702936
+          min -0.375248  max -0.010061
+  -- Solve : 
+          min -3.77326e-34  max 0.00587079
+          min -0.00481533  max 0.000770132
+          min -0.0170022  max 0.0208056
+  -- Solve : 
+          min -1.41004e-05  max 3.36758e-05
+          min -3.96928e-06  max 1.05201e-05
+          min -0.000304256  max 0.000173182
+  -- Solve : 
+          min -1.25902e-09  max 7.57568e-10
+          min -9.56e-10  max 1.03457e-09
+          min -7.29973e-09  max 6.40455e-09
+  -- Solve : 
+          min -1.59883e-16  max 1.81386e-16
+          min -2.46259e-16  max 1.4331e-16
+          min -5.93534e-15  max 6.83166e-15
+t= 0 load= 1 Rx= 0.934253 Ry= 1.06709 area/pi= 0.999572 wmin= 1 wmax= 1 max|1+p|= 0.392554 conf= 0.0104244 it= 5
+  -- Solve : 
+          min -0.0199638  max 1.96821e-05
+          min -0.0154644  max 3.50875e-34
+          min -0.000176329  max 0.00314925
+  -- Solve : 
+          min -0.000234809  max 1.44256e-05
+          min -0.000184162  max 1.61351e-35
+          min -2.98577e-05  max 0.00016536
+  -- Solve : 
+          min -3.43511e-08  max 3.3776e-09
+          min -2.75231e-08  max 9.68645e-39
+          min -2.24979e-08  max 1.766e-07
+  -- Solve : 
+          min -1.11437e-15  max 2.36978e-16
+          min -5.42301e-16  max 8.12308e-17
+          min -6.64643e-15  max 2.1805e-14
+  -- Solve : 
+          min -0.0185747  max 1.33952e-05
+          min -0.0145618  max 3.15456e-34
+          min -0.000305395  max 0.00278495
+  -- Solve : 
+          min -0.000206539  max 1.24164e-05
+          min -0.000163606  max 1.35631e-35
+          min -2.51336e-05  max 0.000140333
+  -- Solve : 
+          min -2.69311e-08  max 2.60867e-09
+          min -2.17919e-08  max 7.2501e-39
+          min -1.81591e-08  max 1.33809e-07
+  -- Solve : 
+          min -7.37214e-16  max 1.8564e-16
+          min -5.02944e-16  max 2.45604e-17
+          min -7.26156e-15  max 1.30526e-14
+t= 0.08 load= 1 Rx= 0.895273 Ry= 1.04422 area/pi= 0.939154 wmin= 0.94092 wmax= 1.00094 max|1+p|= 0.39269 conf= 0.00980843 it= 4
+  -- Solve : 
+          min -0.0173471  max 9.6227e-06
+          min -0.013756  max 2.86836e-34
+          min -0.000423258  max 0.00248956
+  -- Solve : 
+          min -0.000182943  max 1.08216e-05
+          min -0.000146213  max 1.15621e-35
+          min -2.15561e-05  max 0.000125414
+  -- Solve : 
+          min -2.14051e-08  max 2.03926e-09
+          min -1.74801e-08  max 5.53585e-39
+          min -1.48279e-08  max 1.03606e-07
+  -- Solve : 
+          min -6.346e-16  max 1.31697e-16
+          min -4.00876e-16  max 1.62724e-16
+          min -5.96426e-15  max 1.1266e-14
+  -- Solve : 
+          min -0.0162551  max 6.50483e-06
+          min -0.0130233  max 2.63145e-34
+          min -0.000500762  max 0.0022464
+  -- Solve : 
+          min -0.000163053  max 9.48758e-06
+          min -0.000131547  max 9.97112e-36
+          min -1.88007e-05  max 0.000112715
+  -- Solve : 
+          min -1.72214e-08  max 1.61407e-09
+          min -1.41749e-08  max 4.29916e-39
+          min -1.22324e-08  max 8.16769e-08
+  -- Solve : 
+          min -4.08334e-16  max 1.52435e-16
+          min -3.08724e-16  max 1.83953e-16
+          min -5.79598e-15  max 9.06511e-15
+t= 0.16 load= 1 Rx= 0.861325 Ry= 1.02347 area/pi= 0.887169 wmin= 0.891338 wmax= 1.00185 max|1+p|= 0.393121 conf= 0.00927435 it= 4
+  -- Solve : 
+          min -0.0152781  max 3.78038e-06
+          min -0.0123642  max 2.43145e-34
+          min -0.00054821  max 0.00204346
+  -- Solve : 
+          min -0.000146139  max 8.35602e-06
+          min -0.000118967  max 8.68308e-36
+          min -1.66415e-05  max 0.00010182
+  -- Solve : 
+          min -1.40072e-08  max 1.29769e-09
+          min -1.16224e-08  max 3.38791e-39
+          min -1.01839e-08  max 6.53775e-08
+  -- Solve : 
+          min -3.35002e-16  max 1.33508e-16
+          min -2.10982e-16  max 1.42986e-16
+          min -6.89444e-15  max 1.01288e-14
+  -- Solve : 
+          min -0.0143992  max 1.50638e-06
+          min -0.0117707  max 2.25984e-34
+          min -0.000573368  max 0.00187197
+  -- Solve : 
+          min -0.000131644  max 7.38914e-06
+          min -0.000108029  max 7.62445e-36
+          min -1.492e-05  max 9.2405e-05
+  -- Solve : 
+          min -1.15055e-08  max 1.05268e-09
+          min -9.6255e-09  max 2.70416e-39
+          min -8.54827e-09  max 5.30204e-08
+  -- Solve : 
+          min -2.7615e-16  max 1.82169e-16
+          min -1.81044e-16  max 2.08679e-16
+          min -5.24331e-15  max 9.2425e-15
+t= 0.24 load= 1 Rx= 0.83137 Ry= 1.0045 area/pi= 0.841829 wmin= 0.848911 wmax= 1.00263 max|1+p|= 0.393638 conf= 0.00880534 it= 4
+  -- Solve : 
+          min -0.0136049  max 4.41462e-07
+          min -0.0112256  max 2.1106e-34
+          min -0.00058212  max 0.00172543
+  -- Solve : 
+          min -0.000119131  max 6.57126e-06
+          min -9.85066e-05  max 6.74313e-36
+          min -1.35236e-05  max 8.42161e-05
+  -- Solve : 
+          min -9.53515e-09  max 8.60814e-10
+          min -8.0362e-09  max 2.18293e-39
+          min -7.22873e-09  max 4.34914e-08
+  -- Solve : 
+          min -2.42034e-16  max 1.22212e-16
+          min -1.89509e-16  max 2.2277e-16
+          min -7.72791e-15  max 7.2219e-15
+  -- Solve : 
+          min -0.0128839  max 2.02999e-34
+          min -0.0107222  max 1.97936e-34
+          min -0.000578936  max 0.00159894
+  -- Solve : 
+          min -0.000108261  max 5.89107e-06
+          min -9.02278e-05  max 6.0013e-36
+          min -1.23718e-05  max 7.70517e-05
+  -- Solve : 
+          min -7.96665e-09  max 7.10562e-10
+          min -6.7586e-09  max 1.78001e-39
+          min -6.15544e-09  max 3.60345e-08
+  -- Solve : 
+          min -1.67277e-16  max 1.87815e-16
+          min -1.74347e-16  max 1.28142e-16
+          min -5.97195e-15  max 7.00493e-15
+t= 0.32 load= 1 Rx= 0.804654 Ry= 0.987042 area/pi= 0.801842 wmin= 0.812047 wmax= 1.00326 max|1+p|= 0.394156 conf= 0.00838915 it= 4
+  -- Solve : 
+          min -0.0122269  max 1.91485e-34
+          min -0.010262  max 1.86284e-34
+          min -0.000567213  max 0.00148874
+  -- Solve : 
+          min -9.8762e-05  max 5.29777e-06
+          min -8.29488e-05  max 5.37087e-36
+          min -1.14065e-05  max 7.07678e-05
+  -- Solve : 
+          min -6.7058e-09  max 5.9182e-10
+          min -5.72619e-09  max 1.46468e-39
+          min -5.27488e-09  max 3.01232e-08
+  -- Solve : 
+          min -2.77736e-16  max 2.06083e-16
+          min -2.22322e-16  max 2.06603e-16
+          min -8.82155e-15  max 1.10445e-14
+  -- Solve : 
+          min -0.011626  max 1.81172e-34
+          min -0.0098397  max 1.75856e-34
+          min -0.000549533  max 0.00139195
+  -- Solve : 
+          min -9.0416e-05  max 4.7777e-06
+          min -7.64759e-05  max 4.83061e-36
+          min -1.0585e-05  max 6.52081e-05
+  -- Solve : 
+          min -5.68317e-09  max 4.96013e-10
+          min -4.88522e-09  max 1.21515e-39
+          min -4.54984e-09  max 2.53833e-08
+  -- Solve : 
+          min -1.97624e-16  max 1.45707e-16
+          min -2.45875e-16  max 2.12357e-16
+          min -6.32137e-15  max 9.18275e-15
+t= 0.4 load= 1 Rx= 0.780611 Ry= 0.970877 area/pi= 0.766241 wmin= 0.77962 wmax= 1.00373 max|1+p|= 0.39464 conf= 0.00801661 it= 4
+  -- Solve : 
+          min -0.0110746  max 1.71877e-34
+          min -0.00944936  max 1.6646e-34
+          min -0.000527854  max 0.0013063
+  -- Solve : 
+          min -8.30466e-05  max 4.31976e-06
+          min -7.06966e-05  max 4.36416e-36
+          min -9.87613e-06  max 6.02665e-05
+  -- Solve : 
+          min -4.84692e-09  max 4.18123e-10
+          min -4.1938e-09  max 1.0157e-39
+          min -3.94924e-09  max 2.1544e-08
+  -- Solve : 
+          min -1.16051e-16  max 1.98269e-16
+          min -2.60566e-16  max 1.94501e-16
+          min -8.02654e-15  max 7.78046e-15
+  -- Solve : 
+          min -0.010567  max 1.63451e-34
+          min -0.00908477  max 1.57942e-34
+          min -0.000503653  max 0.00122998
+  -- Solve : 
+          min -7.65095e-05  max 3.93479e-06
+          min -6.55526e-05  max 3.95876e-36
+          min -9.28504e-06  max 5.58558e-05
+  -- Solve : 
+          min -4.15788e-09  max 3.54759e-10
+          min -3.61923e-09  max 8.54824e-40
+          min -3.4446e-09  max 1.84054e-08
+  -- Solve : 
+          min -1.63941e-16  max 2.52961e-16
+          min -1.36426e-16  max 2.42753e-16
+          min -9.18872e-15  max 5.93995e-15
+t= 0.48 load= 1 Rx= 0.75881 Ry= 0.955836 area/pi= 0.734289 wmin= 0.750801 wmax= 1.00405 max|1+p|= 0.395078 conf= 0.00768064 it= 4
+  -- Solve : 
+          min -0.0100984  max 1.55773e-34
+          min -0.00874354  max 1.50181e-34
+          min -0.000478037  max 0.00116157
+  -- Solve : 
+          min -7.06861e-05  max 3.59644e-06
+          min -6.09591e-05  max 3.60431e-36
+          min -8.77764e-06  max 5.19033e-05
+  -- Solve : 
+          min -3.58614e-09  max 3.03146e-10
+          min -3.13874e-09  max 7.2398e-40
+          min -3.01798e-09  max 1.58184e-08
+  -- Solve : 
+          min -1.46905e-16  max 1.92725e-16
+          min -1.7511e-16  max 1.87658e-16
+          min -8.91966e-15  max 9.02177e-15
+  -- Solve : 
+          min -0.00966465  max 1.48747e-34
+          min -0.00842699  max 1.43076e-34
+          min -0.00045183  max 0.00109992
+  -- Solve : 
+          min -6.54778e-05  max 3.29425e-06
+          min -5.68366e-05  max 3.29274e-36
+          min -8.32344e-06  max 4.83484e-05
+  -- Solve : 
+          min -3.10863e-09  max 2.60251e-10
+          min -2.73515e-09  max 6.16746e-40
+          min -2.65528e-09  max 1.36699e-08
+  -- Solve : 
+          min -2.05482e-16  max 1.24617e-16
+          min -1.24914e-16  max 1.72043e-16
+          min -1.09924e-14  max 9.14184e-15
+t= 0.56 load= 1 Rx= 0.738911 Ry= 0.94178 area/pi= 0.705412 wmin= 0.724964 wmax= 1.00423 max|1+p|= 0.395467 conf= 0.00737568 it= 4
+  -- Solve : 
+          min -0.00926218  max 1.42289e-34
+          min -0.00813117  max 1.36546e-34
+          min -0.000425638  max 0.00104413
+  -- Solve : 
+          min -6.08024e-05  max 3.02345e-06
+          min -5.30988e-05  max 3.01751e-36
+          min -7.91298e-06  max 4.514e-05
+  -- Solve : 
+          min -2.70739e-09  max 2.244e-10
+          min -2.39499e-09  max 5.28242e-40
+          min -2.3453e-09  max 1.18732e-08
+  -- Solve : 
+          min -1.39272e-16  max 1.44785e-16
+          min -1.18773e-16  max 2.35874e-16
+          min -1.04847e-14  max 8.60081e-15
+  -- Solve : 
+          min -0.00888783  max 1.36332e-34
+          min -0.00785692  max 1.30523e-34
+          min -0.000399895  max 0.000993338
+  -- Solve : 
+          min -5.6591e-05  max 2.78002e-06
+          min -4.97004e-05  max 2.77328e-36
+          min -7.53899e-06  max 4.22349e-05
+  -- Solve : 
+          min -2.36832e-09  max 1.94392e-10
+          min -2.10654e-09  max 4.54719e-40
+          min -2.07907e-09  max 1.03612e-08
+  -- Solve : 
+          min -1.52212e-16  max 1.59022e-16
+          min -2.20555e-16  max 1.69064e-16
+          min -9.31333e-15  max 8.63854e-15
+t= 0.64 load= 1 Rx= 0.720644 Ry= 0.928595 area/pi= 0.679155 wmin= 0.701628 wmax= 1.00428 max|1+p|= 0.39581 conf= 0.0070973 it= 4
+  -- Solve : 
+          min -0.00853888  max 1.30818e-34
+          min -0.00759817  max 1.24949e-34
+          min -0.00037491  max 0.00094714
+  -- Solve : 
+          min -5.27851e-05  max 2.56056e-06
+          min -4.66023e-05  max 2.55567e-36
+          min -7.19581e-06  max 3.95966e-05
+  -- Solve : 
+          min -2.08028e-09  max 1.69284e-10
+          min -1.86022e-09  max 3.93272e-40
+          min -1.84938e-09  max 9.08128e-09
+  -- Solve : 
+          min -1.47279e-16  max 1.64518e-16
+          min -1.80667e-16  max 1.68066e-16
+          min -7.49354e-15  max 6.29022e-15
+  -- Solve : 
+          min -0.00821294  max 1.25699e-34
+          min -0.00735369  max 1.19775e-34
+          min -0.000350891  max 0.000904976
+  -- Solve : 
+          min -4.93353e-05  max 2.36218e-06
+          min -4.37876e-05  max 2.36103e-36
+          min -6.87898e-06  max 3.71936e-05
+  -- Solve : 
+          min -1.83435e-09  max 1.47945e-10
+          min -1.64848e-09  max 3.41625e-40
+          min -1.65067e-09  max 7.99191e-09
+  -- Solve : 
+          min -1.21343e-16  max 1.5768e-16
+          min -2.23712e-16  max 1.54904e-16
+          min -6.87932e-15  max 9.34488e-15
+t= 0.72 load= 1 Rx= 0.70379 Ry= 0.916184 area/pi= 0.655151 wmin= 0.680413 wmax= 1.00421 max|1+p|= 0.396109 conf= 0.00684193 it= 4
+  -- Solve : 
+          min -0.0079079  max 1.20934e-34
+          min -0.00712236  max 1.14961e-34
+          min -0.000327973  max 0.000866292
+  -- Solve : 
+          min -4.61994e-05  max 2.18238e-06
+          min -4.12192e-05  max 2.18632e-36
+          min -6.58496e-06  max 3.4999e-05
+  -- Solve : 
+          min -1.6234e-09  max 1.2973e-10
+          min -1.4657e-09  max 2.97987e-40
+          min -1.48113e-09  max 7.06003e-09
+  -- Solve : 
+          min -1.64524e-16  max 1.29324e-16
+          min -1.57668e-16  max 2.00762e-16
+          min -8.35758e-15  max 6.38541e-15
+  -- Solve : 
+          min -0.0076219  max 1.16486e-34
+          min -0.00690345  max 1.10469e-34
+          min -0.000306232  max 0.000830545
+  -- Solve : 
+          min -4.33411e-05  max 2.02205e-06
+          min -3.88803e-05  max 2.02898e-36
+          min -6.3109e-06  max 3.29897e-05
+  -- Solve : 
+          min -1.44166e-09  max 1.14186e-10
+          min -1.30728e-09  max 2.60932e-40
+          min -1.33273e-09  max 6.25912e-09
+  -- Solve : 
+          min -2.56829e-16  max 1.42609e-16
+          min -1.53417e-16  max 1.85271e-16
+          min -5.751e-15  max 7.86172e-15
+t= 0.8 load= 1 Rx= 0.688171 Ry= 0.904466 area/pi= 0.633102 wmin= 0.661016 wmax= 1.00405 max|1+p|= 0.396369 conf= 0.00660662 it= 4
+  -- Solve : 
+          min -0.00735327  max 1.12325e-34
+          min -0.00669869  max 1.0627e-34
+          min -0.000285705  max 0.000797334
+  -- Solve : 
+          min -4.07291e-05  max 1.88356e-06
+          min -3.6728e-05  max 1.88685e-36
+          min -6.05451e-06  max 3.11455e-05
+  -- Solve : 
+          min -1.28443e-09  max 1.01063e-10
+          min -1.16959e-09  max 2.29322e-40
+          min -1.20239e-09  max 5.56773e-09
+  -- Solve : 
+          min -1.96604e-16  max 1.6472e-16
+          min -1.81467e-16  max 1.43725e-16
+          min -8.36872e-15  max 7.70888e-15
+  -- Solve : 
+          min -0.00710057  max 1.08423e-34
+          min -0.00650413  max 1.02335e-34
+          min -0.000266395  max 0.000766592
+  -- Solve : 
+          min -3.83366e-05  max 1.7569e-06
+          min -3.47411e-05  max 1.75809e-36
+          min -5.81387e-06  max 2.9449e-05
+  -- Solve : 
+          min -1.14786e-09  max 8.97938e-11
+          min -1.04985e-09  max 2.02238e-40
+          min -1.08753e-09  max 4.96837e-09
+  -- Solve : 
+          min -1.00409e-16  max 1.90523e-16
+          min -2.03547e-16  max 1.23003e-16
+          min -5.82998e-15  max 1.00092e-14
+t= 0.88 load= 1 Rx= 0.673638 Ry= 0.893372 area/pi= 0.612761 wmin= 0.643191 wmax= 1.00379 max|1+p|= 0.396595 conf= 0.00638895 it= 4
+  -- Solve : 
+          min -0.00686246  max 1.04757e-34
+          min -0.00632143  max 9.86418e-35
+          min -0.000248285  max 0.000737889
+  -- Solve : 
+          min -3.61401e-05  max 1.64082e-06
+          min -3.29033e-05  max 1.64113e-36
+          min -5.58741e-06  max 2.7885e-05
+  -- Solve : 
+          min -1.02881e-09  max 7.9998e-11
+          min -9.44906e-10  max 1.78935e-40
+          min -9.85982e-10  max 4.4468e-09
+  -- Solve : 
+          min -1.37943e-16  max 1.5282e-16
+          min -1.5222e-16  max 1.29309e-16
+          min -7.45939e-15  max 6.37733e-15
+  -- Solve : 
+          min -0.00663779  max 1.01306e-34
+          min -0.00614774  max 9.51685e-35
+          min -0.000231339  max 0.000711012
+  -- Solve : 
+          min -3.41192e-05  max 1.53422e-06
+          min -3.12005e-05  max 1.53461e-36
+          min -5.37382e-06  max 2.64401e-05
+  -- Solve : 
+          min -9.2465e-10  max 7.14542e-11
+          min -8.53046e-10  max 1.58808e-40
+          min -8.95941e-10  max 3.99125e-09
+  -- Solve : 
+          min -1.48152e-16  max 2.18166e-16
+          min -1.40135e-16  max 1.92919e-16
+          min -6.21845e-15  max 5.84629e-15
+t= 0.96 load= 1 Rx= 0.660067 Ry= 0.882843 area/pi= 0.593925 wmin= 0.626738 wmax= 1.00347 max|1+p|= 0.39679 conf= 0.00618686 it= 4
+  -- Solve : 
+          min -0.00642548  max 9.80526e-35
+          min -0.00598211  max 9.18967e-35
+          min -0.000215513  max 0.000685798
+  -- Solve : 
+          min -3.2256e-05  max 1.43615e-06
+          min -2.962e-05  max 1.43737e-36
+          min -5.17195e-06  max 2.51027e-05
+  -- Solve : 
+          min -8.33224e-10  max 6.3979e-11
+          min -7.71959e-10  max 1.4136e-40
+          min -8.15885e-10  max 3.59197e-09
+  -- Solve : 
+          min -1.43142e-16  max 1.4891e-16
+          min -2.03785e-16  max 1.18507e-16
+          min -7.80728e-15  max 8.55865e-15
+  -- Solve : 
+          min -0.000731635  max 0.0132338
+          min -0.0243209  max 2.64615e-33
+          min -0.00836208  max 0.145711
+  -- Solve : 
+          min -1.28359e-35  max 0.000665057
+          min -0.000461022  max 2.65337e-05
+          min -0.0013447  max 0.00263726
+  -- Solve : 
+          min -1.04373e-08  max 4.29581e-07
+          min -2.10886e-07  max 2.0447e-07
+          min -3.2997e-06  max 2.85828e-06
+  -- Solve : 
+          min -1.15498e-13  max 3.34584e-14
+          min -6.57814e-14  max 1.33256e-13
+          min -2.99186e-12  max 1.23737e-12
+t= 1.04 load= 0.6 Rx= 0.667371 Ry= 0.853087 area/pi= 0.57642 wmin= 0.611488 wmax= 1.00308 max|1+p|= 0.251411 conf= 0.00220756 it= 4
+  -- Solve : 
+          min -0.000593729  max 0.0160141
+          min -0.0220865  max 2.82275e-33
+          min -0.00694028  max 0.151412
+  -- Solve : 
+          min -3.39554e-35  max 0.000593424
+          min -0.000431005  max 7.56821e-05
+          min -0.00187794  max 0.00276887
+  -- Solve : 
+          min -7.25312e-08  max 4.09356e-07
+          min -1.87104e-07  max 1.98711e-07
+          min -5.22077e-06  max 3.39456e-06
+  -- Solve : 
+          min -1.77575e-13  max 1.00775e-13
+          min -1.07058e-13  max 1.84362e-13
+          min -4.09511e-12  max 1.27045e-12
+  -- Solve : 
+          min -0.000249635  max 0.0088967
+          min -0.010619  max 1.48868e-33
+          min -0.00146863  max 0.0779668
+  -- Solve : 
+          min -1.15473e-35  max 0.000136778
+          min -0.000111607  max 2.94353e-05
+          min -0.000568211  max 0.000736901
+  -- Solve : 
+          min -7.45665e-09  max 2.55813e-08
+          min -1.21645e-08  max 9.50708e-09
+          min -4.18407e-07  max 2.26729e-07
+  -- Solve : 
+          min -8.79322e-16  max 9.19011e-16
+          min -7.92889e-16  max 9.80878e-16
+          min -1.89743e-14  max 9.61718e-15
+t= 1.12 load= 0 Rx= 0.692925 Ry= 0.819958 area/pi= 0.569761 wmin= 0.605093 wmax= 1.00101 max|1+p|= 0.0241558 conf= 5.45154e-05 it= 4
+  -- Solve : 
+          min -6.50377e-05  max 0.000271228
+          min -7.56267e-05  max 0.000204284
+          min -0.00157146  max 0.00219531
+  -- Solve : 
+          min -1.41264e-07  max 1.14763e-08
+          min -1.11678e-08  max 9.64146e-08
+          min -7.67058e-07  max 1.815e-06
+  -- Solve : 
+          min -6.9626e-14  max 1.26083e-14
+          min -3.24635e-15  max 6.54413e-14
+          min -1.1216e-13  max 2.77027e-13
+  -- Solve : 
+          min -5.80717e-05  max 0.000246478
+          min -6.68784e-05  max 0.000186123
+          min -0.001432  max 0.00189712
+  -- Solve : 
+          min -1.14312e-07  max 7.31455e-09
+          min -7.59508e-09  max 7.55937e-08
+          min -6.29591e-07  max 1.51403e-06
+  -- Solve : 
+          min -4.58861e-14  max 8.0638e-15
+          min -2.58993e-15  max 4.30066e-14
+          min -7.42994e-14  max 2.07563e-13
+t= 1.2 load= 0 Rx= 0.693012 Ry= 0.819816 area/pi= 0.569723 wmin= 0.604271 wmax= 0.998503 max|1+p|= 0.0206425 conf= 3.70141e-05 it= 3
+  -- Solve : 
+          min -5.19397e-05  max 0.000224097
+          min -5.92745e-05  max 0.000169654
+          min -0.00130498  max 0.00164256
+  -- Solve : 
+          min -9.26123e-08  max 4.41648e-09
+          min -8.92046e-09  max 5.93411e-08
+          min -5.17828e-07  max 1.26317e-06
+  -- Solve : 
+          min -3.02341e-14  max 5.23011e-15
+          min -2.02966e-15  max 2.80535e-14
+          min -4.82187e-14  max 1.53381e-13
+  -- Solve : 
+          min -4.65254e-05  max 0.000203854
+          min -5.26416e-05  max 0.000154568
+          min -0.00118927  max 0.00145184
+  -- Solve : 
+          min -7.51112e-08  max 2.4578e-09
+          min -9.53528e-09  max 4.66278e-08
+          min -4.26707e-07  max 1.05371e-06
+  -- Solve : 
+          min -1.99954e-14  max 3.38153e-15
+          min -1.49992e-15  max 1.83916e-14
+          min -3.16401e-14  max 1.12837e-13
+t= 1.28 load= 0 Rx= 0.693084 Ry= 0.819704 area/pi= 0.569694 wmin= 0.603571 wmax= 0.996612 max|1+p|= 0.0176704 conf= 2.52546e-05 it= 3
+  -- Solve : 
+          min -4.17317e-05  max 0.000185487
+          min -4.68368e-05  max 0.000140956
+          min -0.00108402  max 0.00131448
+  -- Solve : 
+          min -6.09742e-08  max 1.2206e-09
+          min -9.6104e-09  max 3.66658e-08
+          min -3.52229e-07  max 8.78829e-07
+  -- Solve : 
+          min -1.32563e-14  max 2.19884e-15
+          min -1.11231e-15  max 1.20282e-14
+          min -2.61213e-14  max 8.20018e-14
+  -- Solve : 
+          min -3.74771e-05  max 0.000168814
+          min -4.17418e-05  max 0.000128585
+          min -0.000988127  max 0.00120927
+  -- Solve : 
+          min -4.9539e-08  max 4.341e-10
+          min -9.34451e-09  max 2.88549e-08
+          min -2.91212e-07  max 7.3286e-07
+  -- Solve : 
+          min -8.78369e-15  max 1.4732e-15
+          min -8.31094e-16  max 7.86739e-15
+          min -1.45767e-14  max 5.9004e-14
+t= 1.36 load= 0 Rx= 0.693145 Ry= 0.819615 area/pi= 0.569672 wmin= 0.602973 wmax= 0.995178 max|1+p|= 0.0151495 conf= 1.73065e-05 it= 3
+  -- Solve : 
+          min -3.36931e-05  max 0.000153671
+          min -3.7258e-05  max 0.000117257
+          min -0.000900728  max 0.00111499
+  -- Solve : 
+          min -4.02779e-08  max 6.94051e-11
+          min -8.84858e-09  max 2.27188e-08
+          min -2.41121e-07  max 6.11041e-07
+  -- Solve : 
+          min -5.92613e-15  max 9.52945e-16
+          min -6.38643e-16  max 5.10589e-15
+          min -1.39975e-14  max 4.20242e-14
+  -- Solve : 
+          min -3.03209e-05  max 0.000139913
+          min -3.33025e-05  max 0.000106957
+          min -0.00082107  max 0.0010286
+  -- Solve : 
+          min -3.27696e-08  max 1.08908e-38
+          min -8.20917e-09  max 1.78925e-08
+          min -1.99919e-07  max 5.09396e-07
+  -- Solve : 
+          min -3.95362e-15  max 6.90221e-16
+          min -4.69148e-16  max 3.42839e-15
+          min -9.69127e-15  max 3.05475e-14
+t= 1.44 load= 0 Rx= 0.693195 Ry= 0.819545 area/pi= 0.569656 wmin= 0.602462 wmax= 0.994083 max|1+p|= 0.0130064 conf= 1.1907e-05 it= 3
+  -- Solve : 
+          min -2.73107e-05  max 0.000127408
+          min -2.98053e-05  max 9.76477e-05
+          min -0.000748462  max 0.000949373
+  -- Solve : 
+          min -2.66764e-08  max 9.23238e-39
+          min -7.50027e-09  max 1.40933e-08
+          min -1.65969e-07  max 4.24599e-07
+  -- Solve : 
+          min -2.57972e-15  max 4.47859e-16
+          min -3.36638e-16  max 2.23232e-15
+          min -7.61886e-15  max 2.19636e-14
+  -- Solve : 
+          min -2.46196e-05  max 0.000116063
+          min -2.67071e-05  max 8.91233e-05
+          min -0.00068228  max 0.000876657
+  -- Solve : 
+          min -2.17274e-08  max 7.81922e-39
+          min -6.77407e-09  max 1.11007e-08
+          min -1.37949e-07  max 3.5387e-07
+  -- Solve : 
+          min -1.85808e-15  max 3.55098e-16
+          min -2.65331e-16  max 1.46662e-15
+          min -8.43732e-15  max 1.51521e-14
+t= 1.52 load= 0 Rx= 0.693237 Ry= 0.819488 area/pi= 0.569643 wmin= 0.602025 wmax= 0.993244 max|1+p|= 0.0111806 conf= 8.2223e-06 it= 3
+  -- Solve : 
+          min -2.22102e-05  max 0.000105795
+          min -2.39572e-05  max 8.13228e-05
+          min -0.000621952  max 0.00080987
+  -- Solve : 
+          min -1.77047e-08  max 6.61683e-39
+          min -6.06833e-09  max 8.74226e-09
+          min -1.14788e-07  max 2.94884e-07
+  -- Solve : 
+          min -1.24421e-15  max 2.83013e-16
+          min -1.79818e-16  max 1.16463e-15
+          min -8.21104e-15  max 1.08534e-14
+  -- Solve : 
+          min -2.00505e-05  max 9.64574e-05
+          min -2.15125e-05  max 7.42441e-05
+          min -0.000566961  max 0.000748485
+  -- Solve : 
+          min -1.44326e-08  max 5.59511e-39
+          min -5.39326e-09  max 6.88296e-09
+          min -9.56174e-08  max 2.45701e-07
+  -- Solve : 
+          min -7.73401e-16  max 1.85831e-16
+          min -1.56065e-16  max 7.17729e-16
+          min -5.91658e-15  max 8.4794e-15
+t= 1.6 load= 0 Rx= 0.693273 Ry= 0.819443 area/pi= 0.569632 wmin= 0.601649 wmax= 0.992597 max|1+p|= 0.00962248 conf= 5.69752e-06 it= 3
+  -- Solve : 
+          min -1.81124e-05  max 8.79563e-05
+          min -1.93356e-05  max 6.78179e-05
+          min -0.000516832  max 0.00069203
+  -- Solve : 
+          min -1.17694e-08  max 4.72793e-39
+          min -4.76226e-09  max 5.41688e-09
+          min -7.97279e-08  max 2.04697e-07
+  -- Solve : 
+          min -6.16931e-16  max 1.69631e-16
+          min -1.16874e-16  max 4.63856e-16
+          min -8.40243e-15  max 7.19037e-15
+  -- Solve : 
+          min -1.63714e-05  max 8.0215e-05
+          min -1.73944e-05  max 6.19353e-05
+          min -0.000471136  max 0.000640078
+  -- Solve : 
+          min -9.60062e-09  max 3.9927e-39
+          min -4.18245e-09  max 4.26171e-09
+          min -6.65419e-08  max 1.70518e-07
+  -- Solve : 
+          min -4.36331e-16  max 1.19562e-16
+          min -1.46318e-16  max 3.17512e-16
+          min -5.53254e-15  max 6.53702e-15
+t= 1.68 load= 0 Rx= 0.693302 Ry= 0.819406 area/pi= 0.569624 wmin= 0.601326 wmax= 0.992096 max|1+p|= 0.00829051 conf= 3.96113e-06 it= 3
+  -- Solve : 
+          min -1.48059e-05  max 7.3164e-05
+          min -1.56611e-05  max 5.65526e-05
+          min -0.000429481  max 0.000592243
+  -- Solve : 
+          min -7.83359e-09  max 3.36992e-39
+          min -3.65656e-09  max 3.42435e-09
+          min -5.55867e-08  max 1.42031e-07
+  -- Solve : 
+          min -3.23335e-16  max 1.12275e-16
+          min -1.02995e-16  max 2.57623e-16
+          min -6.67662e-15  max 6.78248e-15
+  -- Solve : 
+          min -1.33982e-05  max 6.67406e-05
+          min -1.41115e-05  max 5.16353e-05
+          min -0.000391508  max 0.000548176
+  -- Solve : 
+          min -6.39326e-09  max 2.84284e-39
+          min -3.18445e-09  max 2.78537e-09
+          min -4.64749e-08  max 1.18292e-07
+  -- Solve : 
+          min -2.98762e-16  max 1.31216e-16
+          min -1.06263e-16  max 3.08224e-16
+          min -4.98503e-15  max 7.61561e-15
+t= 1.76 load= 0 Rx= 0.693327 Ry= 0.819376 area/pi= 0.569618 wmin= 0.601049 wmax= 0.991708 max|1+p|= 0.00715019 conf= 2.76288e-06 it= 3
+  -- Solve : 
+          min -1.21429e-05  max 6.09089e-05
+          min -1.27246e-05  max 4.71851e-05
+          min -0.000356893  max 0.000507558
+  -- Solve : 
+          min -5.21875e-09  max 2.39709e-39
+          min -2.7641e-09  max 2.29412e-09
+          min -3.88884e-08  max 9.85168e-08
+  -- Solve : 
+          min -2.54871e-16  max 1.38131e-16
+          min -1.60483e-16  max 2.01758e-16
+          min -7.88449e-15  max 8.61972e-15
+  -- Solve : 
+          min -1.10099e-05  max 5.56217e-05
+          min -1.14821e-05  max 4.3119e-05
+          min -0.000325338  max 0.000470102
+  -- Solve : 
+          min -4.26269e-09  max 2.0204e-39
+          min -2.39236e-09  max 1.90564e-09
+          min -3.25658e-08  max 8.20584e-08
+  -- Solve : 
+          min -1.81915e-16  max 1.09234e-16
+          min -9.161e-17  max 1.55179e-16
+          min -8.49695e-15  max 5.05173e-15
+t= 1.84 load= 0 Rx= 0.693348 Ry= 0.819352 area/pi= 0.569613 wmin= 0.600809 wmax= 0.991404 max|1+p|= 0.0061726 conf= 1.93336e-06 it= 3
+  -- Solve : 
+          min -9.98681e-06  max 5.0799e-05
+          min -1.03677e-05  max 3.93977e-05
+          min -0.000296573  max 0.000435547
+  -- Solve : 
+          min -3.48302e-09  max 1.70225e-39
+          min -2.06545e-09  max 1.59352e-09
+          min -2.72914e-08  max 6.83447e-08
+  -- Solve : 
+          min -1.57488e-16  max 9.33668e-17
+          min -1.32912e-16  max 1.49681e-16
+          min -6.08485e-15  max 5.47531e-15
+  -- Solve : 
+          min -9.06229e-06  max 4.63995e-05
+          min -9.37493e-06  max 3.59932e-05
+          min -0.000270351  max 0.000403653
+  -- Solve : 
+          min -2.84639e-09  max 1.43371e-39
+          min -1.77931e-09  max 1.3405e-09
+          min -2.28876e-08  max 5.6919e-08
+  -- Solve : 
+          min -1.54206e-16  max 1.63932e-16
+          min -1.45885e-16  max 1.75947e-16
+          min -6.03872e-15  max 9.11501e-15
+t= 1.92 load= 0 Rx= 0.693365 Ry= 0.819332 area/pi= 0.569609 wmin= 0.600603 wmax= 0.991167 max|1+p|= 0.00533345 conf= 1.3574e-06 it= 3
+  -- Solve : 
+          min -8.2264e-06  max 4.23853e-05
+          min -8.48641e-06  max 3.28792e-05
+          min -0.000246448  max 0.000374204
+  -- Solve : 
+          min -2.32641e-09  max 1.20716e-39
+          min -1.52987e-09  max 1.13113e-09
+          min -1.92075e-08  max 4.74007e-08
+  -- Solve : 
+          min -1.42196e-16  max 1.53813e-16
+          min -1.63648e-16  max 1.27249e-16
+          min -5.35805e-15  max 6.21971e-15
+  -- Solve : 
+          min -7.47024e-06  max 3.87221e-05
+          min -7.68706e-06  max 3.00482e-05
+          min -0.000224657  max 0.000347001
+  -- Solve : 
+          min -1.9016e-09  max 1.01612e-39
+          min -1.31317e-09  max 9.58013e-10
+          min -1.61296e-08  max 3.94718e-08
+  -- Solve : 
+          min -1.87803e-16  max 1.28843e-16
+          min -1.2423e-16  max 1.23908e-16
+          min -6.24739e-15  max 7.00065e-15
+t= 2 load= 0 Rx= 0.69338 Ry= 0.819316 area/pi= 0.569605 wmin= 0.600425 wmax= 0.990981 max|1+p|= 0.00461228 conf= 9.56377e-07 it= 3
+  -- Solve : 
+          min -6.78588e-06  max 3.53833e-05
+          min -6.96737e-06  max 2.74723e-05
+          min -0.000204806  max 0.000321864
+  -- Solve : 
+          min -1.55445e-09  max 8.55091e-40
+          min -1.12546e-09  max 8.13682e-10
+          min -1.35534e-08  max 3.28677e-08
+  -- Solve : 
+          min -1.43838e-16  max 1.26511e-16
+          min -1.57798e-16  max 1.56654e-16
+          min -6.70376e-15  max 6.98546e-15
+  -- Solve : 
+          min -6.16619e-06  max 3.23606e-05
+          min -6.31893e-06  max 2.51147e-05
+          min -0.000186738  max 0.000298627
+  -- Solve : 
+          min -1.27145e-09  max 7.19419e-40
+          min -9.63299e-10  max 6.92195e-10
+          min -1.13956e-08  max 2.73672e-08
+  -- Solve : 
+          min -1.55331e-16  max 1.36045e-16
+          min -1.17488e-16  max 1.83134e-16
+          min -8.01461e-15  max 7.11109e-15
+t= 2.08 load= 0 Rx= 0.693392 Ry= 0.819303 area/pi= 0.569603 wmin= 0.600271 wmax= 0.990835 max|1+p|= 0.00399181 conf= 6.76404e-07 it= 3
+  -- Solve : 
+          min -5.60484e-06  max 2.96003e-05
+          min -5.73427e-06  max 2.29575e-05
+          min -0.000170263  max 0.000277138
+  -- Solve : 
+          min -1.04053e-09  max 6.05149e-40
+          min -8.23517e-10  max 5.90433e-10
+          min -9.58673e-09  max 2.27864e-08
+  -- Solve : 
+          min -2.73941e-16  max 7.45735e-17
+          min -1.26376e-16  max 2.17961e-16
+          min -9.87921e-15  max 1.05933e-14
+  -- Solve : 
+          min -5.09611e-06  max 2.7078e-05
+          min -5.20678e-06  max 2.09838e-05
+          min -0.000155242  max 0.000257261
+  -- Solve : 
+          min -8.51604e-10  max 5.08936e-40
+          min -7.03267e-10  max 5.05018e-10
+          min -8.06943e-09  max 1.89717e-08
+  -- Solve : 
+          min -1.34181e-16  max 1.93976e-16
+          min -1.28579e-16  max 2.08068e-16
+          min -6.33465e-15  max 6.22402e-15
+t= 2.16 load= 0 Rx= 0.693402 Ry= 0.819292 area/pi= 0.5696 wmin= 0.600137 wmax= 0.99072 max|1+p|= 0.00345743 conf= 4.80444e-07 it= 3
+  -- Solve : 
+          min -4.63489e-06  max 2.47729e-05
+          min -4.73056e-06  max 1.91785e-05
+          min -0.000141546  max 0.000238867
+  -- Solve : 
+          min -6.97007e-10  max 4.2795e-40
+          min -6.00004e-10  max 4.32094e-10
+          min -6.79582e-09  max 1.57952e-08
+  -- Solve : 
+          min -9.35684e-17  max 2.19652e-16
+          min -9.45529e-17  max 1.53917e-16
+          min -7.36892e-15  max 6.91045e-15
+  -- Solve : 
+          min -4.2166e-06  max 2.26661e-05
+          min -4.30037e-06  max 1.75316e-05
+          min -0.000129058  max 0.000221841
+  -- Solve : 
+          min -5.70482e-10  max 3.598e-40
+          min -5.11465e-10  max 3.69914e-10
+          min -5.72606e-09  max 1.31502e-08
+  -- Solve : 
+          min -1.29431e-16  max 1.39071e-16
+          min -1.11566e-16  max 1.28702e-16
+          min -7.86792e-15  max 5.73634e-15
+t= 2.24 load= 0 Rx= 0.693411 Ry= 0.819283 area/pi= 0.569599 wmin= 0.600022 wmax= 0.990628 max|1+p|= 0.00299698 conf= 3.42948e-07 it= 3
+  -- Solve : 
+          min -3.83709e-06  max 2.07403e-05
+          min -3.91154e-06  max 1.60297e-05
+          min -0.000117672  max 0.000206076
+  -- Solve : 
+          min -4.67384e-10  max 3.02464e-40
+          min -4.35658e-10  max 3.16998e-10
+          min -4.82697e-09  max 1.09479e-08
+  -- Solve : 
+          min -1.48217e-16  max 1.4086e-16
+          min -1.45112e-16  max 1.58904e-16
+          min -5.94684e-15  max 7.1558e-15
+  -- Solve : 
+          min -3.49266e-06  max 1.89953e-05
+          min -3.5599e-06  max 1.4661e-05
+          min -0.000107291  max 0.000191474
+  -- Solve : 
+          min -3.83095e-10  max 2.54238e-40
+          min -3.70831e-10  max 2.71606e-10
+          min -4.07086e-09  max 9.11429e-09
+  -- Solve : 
+          min -1.80236e-16  max 1.04376e-16
+          min -9.40822e-17  max 1.84691e-16
+          min -5.30652e-15  max 7.21057e-15
+t= 2.32 load= 0 Rx= 0.693418 Ry= 0.819276 area/pi= 0.569597 wmin= 0.599922 wmax= 0.990556 max|1+p|= 0.00260033 conf= 2.46243e-07 it= 3
+  -- Solve : 
+          min -3.17996e-06  max 1.74022e-05
+          min -3.24172e-06  max 1.34084e-05
+          min -9.78255e-05  max 0.000177946
+  -- Solve : 
+          min -3.1402e-10  max 2.13682e-40
+          min -3.15455e-10  max 2.32934e-10
+          min -3.43462e-09  max 7.58772e-09
+  -- Solve : 
+          min -1.88885e-16  max 1.5403e-16
+          min -1.60454e-16  max 1.25957e-16
+          min -6.54035e-15  max 7.2425e-15
+  -- Solve : 
+          min -2.89598e-06  max 1.59441e-05
+          min -2.95368e-06  max 1.22622e-05
+          min -8.91952e-05  max 0.000165409
+  -- Solve : 
+          min -2.57406e-10  max 1.79582e-40
+          min -2.68201e-10  max 2.00477e-10
+          min -2.89895e-09  max 6.31699e-09
+  -- Solve : 
+          min -1.48338e-16  max 1.22498e-16
+          min -1.71136e-16  max 1.07332e-16
+          min -6.16062e-15  max 8.05366e-15
+t= 2.4 load= 0 Rx= 0.693424 Ry= 0.81927 area/pi= 0.569596 wmin= 0.599835 wmax= 0.990499 max|1+p|= 0.00225782 conf= 1.78072e-07 it= 3
+  -- Solve : 
+          min -2.63801e-06  max 1.46095e-05
+          min -2.6928e-06  max 1.12135e-05
+          min -8.13263e-05  max 0.000153787
+  -- Solve : 
+          min -2.11128e-10  max 1.50915e-40
+          min -2.27912e-10  max 1.7255e-10
+          min -2.44772e-09  max 5.2786e-09
+  -- Solve : 
+          min -1.45806e-16  max 1.55639e-16
+          min -1.38164e-16  max 1.84067e-16
+          min -8.48468e-15  max 6.49761e-15
+  -- Solve : 
+          min -2.40359e-06  max 1.33878e-05
+          min -2.4564e-06  max 1.02541e-05
+          min -7.41518e-05  max 0.000143012
+  -- Solve : 
+          min -1.73339e-10  max 1.26818e-40
+          min -1.93589e-10  max 1.4861e-10
+          min -2.0674e-09  max 4.41416e-09
+  -- Solve : 
+          min -1.12618e-16  max 1.46115e-16
+          min -1.78159e-16  max 1.36748e-16
+          min -9.24177e-15  max 7.96561e-15
+t= 2.48 load= 0 Rx= 0.693429 Ry= 0.819265 area/pi= 0.569595 wmin= 0.59976 wmax= 0.990454 max|1+p|= 0.00196181 conf= 1.29905e-07 it= 3
+  -- Solve : 
+          min -2.19052e-06  max 1.22693e-05
+          min -2.24209e-06  max 9.37641e-06
+          min -6.76103e-05  max 0.000133017
+  -- Solve : 
+          min -1.42357e-10  max 1.06565e-40
+          min -1.6437e-10  max 1.28019e-10
+          min -1.74671e-09  max 3.6934e-09
+  -- Solve : 
+          min -1.55409e-16  max 1.35028e-16
+          min -2.41945e-16  max 1.10226e-16
+          min -6.96601e-15  max 6.64764e-15
+  -- Solve : 
+          min -1.99679e-06  max 1.12493e-05
+          min -2.04772e-06  max 8.57587e-06
+          min -6.1646e-05  max 0.000123746
+  -- Solve : 
+          min -1.1692e-10  max 8.95448e-41
+          min -1.39517e-10  max 1.10262e-10
+          min -1.47617e-09  max 3.10095e-09
+  -- Solve : 
+          min -1.4014e-16  max 1.27869e-16
+          min -8.27427e-17  max 1.86272e-16
+          min -6.03859e-15  max 1.00796e-14
+t= 2.56 load= 0 Rx= 0.693434 Ry= 0.819261 area/pi= 0.569594 wmin= 0.599694 wmax= 0.990417 max|1+p|= 0.0017058 conf= 9.57991e-08 it= 3
+  -- Solve : 
+          min -1.82061e-06  max 1.03224e-05
+          min -1.87136e-06  max 7.84454e-06
+          min -5.62079e-05  max 0.000115142
+  -- Solve : 
+          min -9.61134e-11  max 7.52428e-41
+          min -1.18389e-10  max 9.49801e-11
+          min -1.24781e-09  max 2.60836e-09
+  -- Solve : 
+          min -1.76134e-16  max 1.54762e-16
+          min -1.26028e-16  max 1.68292e-16
+          min -7.97272e-15  max 6.37403e-15
+  -- Solve : 
+          min -1.66034e-06  max 9.47277e-06
+          min -1.71127e-06  max 7.17592e-06
+          min -5.12496e-05  max 0.000107157
+  -- Solve : 
+          min -7.90696e-11  max 6.32254e-41
+          min -1.00433e-10  max 8.18837e-11
+          min -1.055e-09  max 2.1974e-09
+  -- Solve : 
+          min -1.43677e-16  max 1.36199e-16
+          min -1.54006e-16  max 1.60551e-16
+          min -6.90318e-15  max 5.38248e-15
+t= 2.64 load= 0 Rx= 0.693437 Ry= 0.819257 area/pi= 0.569593 wmin= 0.599638 wmax= 0.990389 max|1+p|= 0.00148419 conf= 7.15961e-08 it= 3
+  -- Solve : 
+          min -1.51451e-06  max 8.69381e-06
+          min -1.5659e-06  max 6.56585e-06
+          min -4.67289e-05  max 9.97437e-05
+  -- Solve : 
+          min -6.50998e-11  max 5.31285e-41
+          min -8.51874e-11  max 7.05848e-11
+          min -8.92131e-10  max 1.85522e-09
+  -- Solve : 
+          min -1.38245e-06  max 7.9796e-06
+          min -1.43383e-06  max 6.00751e-06
+          min -4.26492e-05  max 9.28598e-05
+  -- Solve : 
+          min -5.36065e-11  max 4.46454e-41
+          min -7.2245e-11  max 6.08396e-11
+          min -7.54488e-10  max 1.56657e-09
+t= 2.72 load= 0 Rx= 0.69344 Ry= 0.819254 area/pi= 0.569593 wmin= 0.599588 wmax= 0.990366 max|1+p|= 0.00129223 conf= 5.43845e-08 it= 2
+  -- Solve : 
+          min -1.26284e-06  max 7.32469e-06
+          min -1.31381e-06  max 5.49655e-06
+          min -3.89929e-05  max 8.64662e-05
+  -- Solve : 
+          min -4.41875e-11  max 3.75184e-41
+          min -6.12583e-11  max 5.24531e-11
+          min -6.38121e-10  max 1.32596e-09
+  -- Solve : 
+          min -1.1538e-06  max 6.7241e-06
+          min -1.2047e-06  max 5.02898e-06
+          min -3.56501e-05  max 8.05266e-05
+  -- Solve : 
+          min -3.64582e-11  max 3.15308e-41
+          min -5.19345e-11  max 4.52554e-11
+          min -5.39737e-10  max 1.12425e-09
+t= 2.8 load= 0 Rx= 0.693443 Ry= 0.819252 area/pi= 0.569592 wmin= 0.599545 wmax= 0.990347 max|1+p|= 0.00112584 conf= 4.21192e-08 it= 2
+  -- Solve : 
+          min -1.05439e-06  max 6.17709e-06
+          min -1.10546e-06  max 4.60113e-06
+          min -3.25939e-05  max 7.50076e-05
+  -- Solve : 
+          min -3.01084e-11  max 2.65006e-41
+          min -4.40245e-11  max 3.90434e-11
+          min -4.56821e-10  max 9.5338e-10
+  -- Solve : 
+          min -9.63727e-07  max 5.67804e-06
+          min -1.01518e-06  max 4.20965e-06
+          min -2.98357e-05  max 6.98783e-05
+  -- Solve : 
+          min -2.48772e-11  max 2.22746e-41
+          min -3.73157e-11  max 3.36828e-11
+          min -3.88567e-10  max 8.10814e-10
+t= 2.88 load= 0 Rx= 0.693445 Ry= 0.81925 area/pi= 0.569592 wmin= 0.599507 wmax= 0.990333 max|1+p|= 0.000981508 conf= 3.33606e-08 it= 2
+  -- Solve : 
+          min -8.81033e-07  max 5.21979e-06
+          min -9.33007e-07  max 3.85146e-06
+          min -2.73571e-05  max 6.51103e-05
+  -- Solve : 
+          min -2.05743e-11  max 1.33806e-13
+          min -3.16267e-11  max 2.90592e-11
+          min -3.3073e-10  max 6.90597e-10
+  -- Solve : 
+          min -8.05589e-07  max 4.79895e-06
+          min -8.58193e-07  max 3.52467e-06
+          min -2.50994e-05  max 6.06771e-05
+  -- Solve : 
+          min -1.70412e-11  max 3.82914e-13
+          min -2.68037e-11  max 2.50908e-11
+          min -2.81698e-10  max 5.88303e-10
+t= 2.96 load= 0 Rx= 0.693447 Ry= 0.819248 area/pi= 0.569592 wmin= 0.599475 wmax= 0.990321 max|1+p|= 0.00085623 conf= 2.70935e-08 it= 2
+  -- Solve : 
+          min -7.36747e-07  max 4.41242e-06
+          min -7.90055e-07  max 3.22582e-06
+          min -2.30278e-05  max 5.65546e-05
+  -- Solve : 
+          min -1.41234e-11  max 6.1735e-13
+          min -2.27154e-11  max 2.16642e-11
+          min -2.40105e-10  max 5.0124e-10
+  -- Solve : 
+          min -6.73915e-07  max 4.05738e-06
+          min -7.27975e-07  max 2.95231e-06
+          min -2.11746e-05  max 5.27201e-05
+  -- Solve : 
+          min -1.17202e-11  max 8.09783e-13
+          min -1.92503e-11  max 1.87071e-11
+          min -2.04806e-10  max 4.27133e-10
+t= 3.04 load= 0 Rx= 0.693449 Ry= 0.819247 area/pi= 0.569591 wmin= 0.599446 wmax= 0.990312 max|1+p|= 0.000747421 conf= 2.26001e-08 it= 2
+  -- Solve : 
+          min -6.16559e-07  max 3.73122e-06
+          min -6.71395e-07  max 2.702e-06
+          min -1.94702e-05  max 4.91529e-05
+  -- Solve : 
+          min -9.87136e-12  max 9.4948e-13
+          min -1.63139e-11  max 1.61667e-11
+          min -1.74824e-10  max 3.65476e-10
+  -- Solve : 
+          min -5.6419e-07  max 3.43319e-06
+          min -6.19811e-07  max 2.47324e-06
+          min -1.79028e-05  max 4.58338e-05
+  -- Solve : 
+          min -8.39322e-12  max 1.05214e-12
+          min -1.38258e-11  max 1.39716e-11
+          min -1.49353e-10  max 3.12835e-10
+t= 3.12 load= 0 Rx= 0.69345 Ry= 0.819246 area/pi= 0.569591 wmin= 0.599421 wmax= 0.990304 max|1+p|= 0.000652859 conf= 1.93721e-08 it= 2
+  -- Solve : 
+          min -5.16365e-07  max 3.16096e-06
+          min -5.72765e-07  max 2.26417e-06
+          min -1.64715e-05  max 4.27448e-05
+  -- Solve : 
+          min -7.14937e-12  max 1.10675e-12
+          min -1.17176e-11  max 1.2075e-11
+          min -1.27695e-10  max 2.6781e-10
+  -- Solve : 
+          min -4.72683e-07  max 2.9111e-06
+          min -5.29844e-07  max 2.07279e-06
+          min -1.51835e-05  max 3.98697e-05
+  -- Solve : 
+          min -6.0962e-12  max 1.13109e-12
+          min -9.93134e-12  max 1.04365e-11
+          min -1.09275e-10  max 2.29307e-10
+t= 3.2 load= 0 Rx= 0.693451 Ry= 0.819245 area/pi= 0.569591 wmin= 0.5994 wmax= 0.990298 max|1+p|= 0.00057063 conf= 1.70485e-08 it= 2
+  -- Solve : 
+          min -4.32777e-07  max 2.68123e-06
+          min -4.90672e-07  max 1.8976e-06
+          min -1.39959e-05  max 3.7193e-05
+  -- Solve : 
+          min -5.20514e-12  max 1.12585e-12
+          min -8.41806e-12  max 9.02069e-12
+          min -9.3589e-11  max 1.96362e-10
+  -- Solve : 
+          min -3.96314e-07  max 2.46974e-06
+          min -4.54911e-07  max 1.73724e-06
+          min -1.29008e-05  max 3.47006e-05
+  -- Solve : 
+          min -4.44726e-12  max 1.10283e-12
+          min -7.13601e-12  max 7.80388e-12
+          min -8.0234e-11  max 1.68546e-10
+t= 3.28 load= 0 Rx= 0.693452 Ry= 0.819244 area/pi= 0.569591 wmin= 0.599381 wmax= 0.990293 max|1+p|= 0.000499083 conf= 1.53727e-08 it= 2
+  -- Solve : 
+          min -3.62991e-07  max 2.27512e-06
+          min -4.22252e-07  max 1.59045e-06
+          min -1.1899e-05  max 3.23795e-05
+  -- Solve : 
+          min -3.80587e-12  max 1.05954e-12
+          min -6.04978e-12  max 6.75522e-12
+          min -6.88464e-11  max 1.44977e-10
+  -- Solve : 
+          min -3.32531e-07  max 2.09602e-06
+          min -3.92417e-07  max 1.45609e-06
+          min -1.09984e-05  max 3.02176e-05
+  -- Solve : 
+          min -3.25882e-12  max 1.01096e-12
+          min -5.12947e-12  max 5.84995e-12
+          min -5.91368e-11  max 1.24723e-10
+t= 3.36 load= 0 Rx= 0.693453 Ry= 0.819243 area/pi= 0.569591 wmin= 0.599364 wmax= 0.99029 max|1+p|= 0.000436797 conf= 1.41618e-08 it= 2
+  -- Solve : 
+          min -3.04685e-07  max 1.93119e-06
+          min -3.65151e-07  max 1.33311e-06
+          min -1.01656e-05  max 2.82035e-05
+  -- Solve : 
+          min -2.79197e-12  max 9.52478e-13
+          min -4.3498e-12  max 5.06636e-12
+          min -5.08528e-11  max 1.07307e-10
+  -- Solve : 
+          min -2.79222e-07  max 1.78029e-06
+          min -3.40225e-07  max 1.22053e-06
+          min -9.39545e-06  max 2.6327e-05
+  -- Solve : 
+          min -2.39414e-12  max 8.87867e-13
+          min -3.68912e-12  max 4.38794e-12
+          min -4.37727e-11  max 9.23344e-11
+t= 3.44 load= 0 Rx= 0.693453 Ry= 0.819242 area/pi= 0.56959 wmin= 0.599349 wmax= 0.990286 max|1+p|= 0.000382543 conf= 1.32851e-08 it= 2
+  -- Solve : 
+          min -2.55936e-07  max 1.64184e-06
+          min -3.17431e-07  max 1.11771e-06
+          min -8.68329e-06  max 2.45782e-05
+  -- Solve : 
+          min -2.05435e-12  max 8.24749e-13
+          min -3.12936e-12  max 3.80065e-12
+          min -3.77219e-11  max 7.94605e-11
+  -- Solve : 
+          min -2.34636e-07  max 1.51483e-06
+          min -2.96578e-07  max 1.02367e-06
+          min -8.0248e-06  max 2.29483e-05
+  -- Solve : 
+          min -1.76367e-12  max 7.60618e-13
+          min -2.655e-12  max 3.29229e-12
+          min -3.25492e-11  max 6.83873e-11
+t= 3.52 load= 0 Rx= 0.693454 Ry= 0.819242 area/pi= 0.56959 wmin= 0.599337 wmax= 0.990284 max|1+p|= 0.000335261 conf= 1.26492e-08 it= 2
+  -- Solve : 
+          min -2.15149e-07  max 1.39792e-06
+          min -2.77495e-07  max 9.37563e-07
+          min -7.41668e-06  max 2.1429e-05
+  -- Solve : 
+          min -1.51486e-12  max 6.96708e-13
+          min -2.25301e-12  max 2.85226e-12
+          min -2.81145e-11  max 5.90092e-11
+  -- Solve : 
+          min -1.97318e-07  max 1.29015e-06
+          min -2.60025e-07  max 8.58719e-07
+          min -6.87464e-06  max 2.00126e-05
+  -- Solve : 
+          min -1.30181e-12  max 6.35062e-13
+          min -1.91222e-12  max 2.47255e-12
+          min -2.43223e-11  max 5.10081e-11
+t= 3.6 load= 0 Rx= 0.693455 Ry= 0.819241 area/pi= 0.56959 wmin= 0.599325 wmax= 0.990282 max|1+p|= 0.000294032 conf= 1.21871e-08 it= 2
+  -- Solve : 
+          min -1.81e-07  max 1.19079e-06
+          min -2.44027e-07  max 7.86524e-07
+          min -6.37184e-06  max 1.86918e-05
+  -- Solve : 
+          min -1.11921e-12  max 5.78015e-13
+          min -1.62342e-12  max 2.14402e-12
+          min -2.10638e-11  max 4.40945e-11
+  -- Solve : 
+          min -1.66064e-07  max 1.09918e-06
+          min -2.29371e-07  max 7.20418e-07
+          min -5.90546e-06  max 1.746e-05
+  -- Solve : 
+          min -9.62611e-13  max 5.23639e-13
+          min -1.37856e-12  max 1.8593e-12
+          min -1.82725e-11  max 3.81235e-11
+t= 3.68 load= 0 Rx= 0.693455 Ry= 0.819241 area/pi= 0.56959 wmin= 0.599316 wmax= 0.99028 max|1+p|= 0.000258065 conf= 1.18506e-08 it= 2
+  -- Solve : 
+          min -1.52389e-07  max 1.0147e-06
+          min -2.15939e-07  max 6.59887e-07
+          min -5.47292e-06  max 1.63112e-05
+  -- Solve : 
+          min -8.28382e-13  max 4.72414e-13
+          min -1.17093e-12  max 1.61266e-12
+          min -1.5875e-11  max 3.29594e-11
+  -- Solve : 
+          min -1.40133e-07  max 9.368e-07
+          min -2.03625e-07  max 6.04565e-07
+          min -5.07178e-06  max 1.52395e-05
+  -- Solve : 
+          min -7.13154e-13  max 4.24762e-13
+          min -9.9487e-13  max 1.39893e-12
+          min -1.38125e-11  max 2.84974e-11
+t= 3.76 load= 0 Rx= 0.693455 Ry= 0.819241 area/pi= 0.56959 wmin= 0.599307 wmax= 0.990278 max|1+p|= 0.000226671 conf= 1.16052e-08 it= 2
+  -- Solve : 
+          min -1.29214e-07  max 8.65063e-07
+          min -1.92331e-07  max 5.53996e-07
+          min -4.6998e-06  max 1.42396e-05
+  -- Solve : 
+          min -6.14248e-13  max 3.81446e-13
+          min -8.45565e-13  max 1.21362e-12
+          min -1.20331e-11  max 2.46423e-11
+  -- Solve : 
+          min -1.19226e-07  max 7.9942e-07
+          min -1.81969e-07  max 5.07888e-07
+          min -4.35489e-06  max 1.33067e-05
+  -- Solve : 
+          min -5.29252e-13  max 3.42032e-13
+          min -7.18847e-13  max 1.05311e-12
+          min -1.0504e-11  max 2.13146e-11
+t= 3.84 load= 0 Rx= 0.693456 Ry= 0.81924 area/pi= 0.56959 wmin= 0.599299 wmax= 0.990277 max|1+p|= 0.000199257 conf= 1.14258e-08 it= 2
+  -- Solve : 
+          min -1.11863e-07  max 7.38821e-07
+          min -1.72459e-07  max 4.65802e-07
+          min -4.04671e-06  max 1.2436e-05
+  -- Solve : 
+          min -4.56296e-13  max 3.05853e-13
+          min -6.11414e-13  max 9.13965e-13
+          min -9.1815e-12  max 1.84359e-11
+  -- Solve : 
+          min -1.08769e-07  max 6.83078e-07
+          min -1.63725e-07  max 4.27359e-07
+          min -3.76148e-06  max 1.16234e-05
+  -- Solve : 
+          min -3.9363e-13  max 2.72864e-13
+          min -5.20236e-13  max 7.93242e-13
+          min -8.03714e-12  max 1.60063e-11
+t= 3.92 load= 0 Rx= 0.693456 Ry= 0.81924 area/pi= 0.56959 wmin= 0.599293 wmax= 0.990276 max|1+p|= 0.000175305 conf= 1.12945e-08 it= 2
+  -- Solve : 
+          min -1.05918e-07  max 6.31711e-07
+          min -1.55703e-07  max 3.92212e-07
+          min -3.49608e-06  max 1.08649e-05
+  -- Solve : 
+          min -3.39768e-13  max 2.4298e-13
+          min -4.42895e-13  max 6.88641e-13
+          min -7.05026e-12  max 1.38985e-11
+  -- Solve : 
+          min -1.0329e-07  max 5.84256e-07
+          min -1.4833e-07  max 3.60136e-07
+          min -3.24917e-06  max 1.01567e-05
+  -- Solve : 
+          min -2.9342e-13  max 2.16103e-13
+          min -3.77227e-13  max 5.98315e-13
+          min -6.1931e-12  max 1.20692e-11
+t= 4 load= 0 Rx= 0.693456 Ry= 0.81924 area/pi= 0.56959 wmin= 0.599287 wmax= 0.990275 max|1+p|= 0.000154369 conf= 1.11981e-08 it= 2
+times: compile 0.342868s, execution 227.616s,  mpirank:0
+ CodeAlloc : nb ptr  5215,  size :584112 mpirank: 0
+Ok: Normal End

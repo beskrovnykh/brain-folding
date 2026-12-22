@@ -1,0 +1,84 @@
+// Isotropic growth of a 2D incompressible neo-Hookean material (Plotnikov's model, d = 2).
+//   div(grad u + p cof grad u) = 0,   det grad u = w^2,   w'/w = 2 kappa w^2 (1 + p),
+//   (grad u + p cof grad u) n = -P cof(grad u) n on the arc (follower pressure).
+// Quarter disk with symmetry conditions. Load cycle: pressure P(theta) on for t < T1, then removed.
+// theta is the polar angle of the material point in the reference disk.
+// a, b, c, e below are the components of grad u = [[a, b], [c, e]].
+include "getARGV.idp"
+real P0 = getARGV("-P0", 0.2);     // pressure amplitude
+real kap = getARGV("-k", 1.0);     // growth rate kappa, a(s) = kappa s
+real T1 = getARGV("-T1", 1.0);     // load is on for t < T1
+real Tr = getARGV("-Tr", 0.1);     // linear unloading ramp
+real T = getARGV("-T", 4.0);       // final time
+int nn = getARGV("-nn", 20);       // boundary divisions per unit length
+int tt = getARGV("-tt", 200);      // time steps
+real an = getARGV("-an", 1.0);     // anisotropy of the load: P = P0 (1 + an cos 2 theta)
+string expdir = getARGV("-x", ""); // export folder ("" = no export)
+
+border arc(s = 0, pi/2) { x = cos(s); y = sin(s); label = 1; }
+border lft(s = 1, 0) { x = 0; y = s; label = 3; }
+border bot(s = 0, 1) { x = s; y = 0; label = 2; }
+mesh Th = buildmesh(arc(nn*pi/2) + lft(nn) + bot(nn));
+
+fespace Vh(Th, P2); fespace Qh(Th, P1);
+Vh u1 = x, u2 = y, du1, du2, v1, v2;
+Qh p = -1, dp, q, w = 1;
+
+macro a() dx(u1) // 
+macro b() dy(u1) // 
+macro c() dx(u2) // 
+macro e() dy(u2) // 
+real pon = 1;
+func Pb = P0*(1 + an*(x^2 - y^2))*pon;
+
+problem newton([du1, du2, dp], [v1, v2, q], solver = sparsesolver) =
+    int2d(Th)( (dx(du1) + dp*e + p*dy(du2))*dx(v1) + (dy(du1) - dp*c - p*dx(du2))*dy(v1)
+             + (dx(du2) - dp*b - p*dy(du1))*dx(v2) + (dy(du2) + dp*a + p*dx(du1))*dy(v2)
+             + (e*dx(du1) - c*dy(du1) - b*dx(du2) + a*dy(du2))*q - 1e-12*dp*q )
+  + int1d(Th, 1)( Pb*( (dy(du2)*N.x - dx(du2)*N.y)*v1 + (-dy(du1)*N.x + dx(du1)*N.y)*v2 ) )
+  + int2d(Th)( (a + p*e)*dx(v1) + (b - p*c)*dy(v1) + (c - p*b)*dx(v2) + (e + p*a)*dy(v2)
+             + (a*e - b*c - w^2)*q )
+  + int1d(Th, 1)( Pb*( (e*N.x - c*N.y)*v1 + (-b*N.x + a*N.y)*v2 ) )
+  + on(2, du2 = 0) + on(3, du1 = 0);
+
+real dt = T/tt;
+string hname = "/dev/null";
+if (expdir != "") hname = expdir + "/history.dat";
+ofstream hist(hname);
+// snapshot: P1 vertices (reference x, y, deformed u1, u2, growth w, pressure p) and triangles
+func int snapshot(string name) {
+  Qh U1 = u1, U2 = u2;
+  ofstream f(expdir + "/" + name + ".dat");
+  f << Th.nv << " " << Th.nt << endl;
+  for (int i = 0; i < Th.nv; i++)
+    f << Th(i).x << " " << Th(i).y << " " << U1[][i] << " " << U2[][i] << " " << w[][i] << " " << p[][i] << endl;
+  for (int k = 0; k < Th.nt; k++)
+    f << Th[k][0] << " " << Th[k][1] << " " << Th[k][2] << endl;
+  return 0;
+}
+for (int ts = 0; ts <= tt; ts++) {
+  real t = ts*dt;
+  pon = (t < T1) ? 1. : max(0., 1. - (t - T1)/Tr);
+  int it; real err = 1;
+  for (it = 0; it < 30 && err > 1e-10; it++) {
+    newton; u1[] += du1[]; u2[] += du2[]; p[] += dp[];
+    err = max(du1[].linfty, du2[].linfty);
+  }
+  if (err > 1e-8) { cout << "Newton failed at t = " << t << " err = " << err << endl; break; }
+  real area = 4*int2d(Th)(a*e - b*c);
+  real conf = int2d(Th)((a - e)^2 + (b + c)^2);
+  Qh dev = abs(1 + p);
+  if (expdir != "") {
+    hist << t << " " << pon << " " << u1(1, 0) << " " << u2(0, 1) << " " << area/pi << " " << w[].min << " "
+          << w[].max << " " << dev[].max << " " << conf << endl;
+    if (ts == 0) snapshot("snap-t0");
+    if (abs(t - T1) < dt/2) snapshot("snap-loaded");
+    if (ts == tt) snapshot("snap-final");
+  }
+  if (ts % max(1, tt/40) == 0 || ts == tt)
+    cout << "t= " << t << " load= " << pon << " Rx= " << u1(1, 0) << " Ry= " << u2(0, 1)
+         << " area/pi= " << area/pi << " wmin= " << w[].min << " wmax= " << w[].max
+         << " max|1+p|= " << dev[].max << " conf= " << conf << " it= " << it << endl;
+  Qh g = 2*kap*w^2*(1 + p);
+  w = w*exp(dt*g);  // exponential step with frozen coefficient 2 kappa w^2 (1+p): first order, keeps w > 0
+}
