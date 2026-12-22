@@ -82,7 +82,7 @@ def _run_edp(script_file_name, script_params):
     os.chdir(os.path.join(project_dir, "freefem"))
     cmd = "freefem++ -f {0} -nowait -ng {1}".format(script_file_name, script_params)
     print("run script: " + cmd)
-    subprocess.call(cmd.split(), shell=True)
+    subprocess.call(cmd.split())  # shell=True with a list ran only the first word on Linux/macOS
 
 
 def _process_ps_files(cleanup=True):
@@ -99,7 +99,7 @@ def _process_ps_files(cleanup=True):
             "ps2pdf",
             ps_file,
             pdf_file
-        ], shell=True)
+        ])
         print("{} successfully converted".format(ps_file))
     print("processing ps files: completed")
     if cleanup:

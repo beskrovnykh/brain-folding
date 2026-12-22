@@ -1,0 +1,436 @@
+-- FreeFem++ v4.17 (Sun Jul 19 15:05:54 UTC 2026 - git no git)
+   file : 03-regularized-growth.edp
+ Load: lg_fem lg_mesh lg_mesh3 eigenvalue 
+    1 : // Growth model with the second-gradient (Falk) regularization from
+    2 : // A. V. Beskrovnykh, Sib. Zh. Ind. Mat. 2017, 20(3): the stored energy gets the
+    3 : // term eps*|Lap u|^2/2, so equilibrium becomes eps*Lap^2 u - div(T) = f.
+    4 : // The growth law is the same unbounded one as in 02-material-evolution.edp:
+    5 : //   w(t+dt) = w(t) - dt*mu*|grad u|^2*w(t).
+    6 : //
+    7 : // The fourth-order problem is solved with the Ciarlet-Raviart mixed method:
+    8 : // z = Lap u is an extra unknown, both u and z are P2.
+    9 : //
+   10 : // Two boundary setups (-bc):
+   11 : //   mixed   : as in 02-material-evolution.edp. Gamma1 (quarter) clamped: u = x, du/dn = n;
+   12 : //             Gamma2 loaded by pressure p*w, with Lap u = 0.
+   13 : //   clamped : as in the paper. u = g and du/dn = dg/dn on the whole boundary,
+   14 : //             g = x*(1 + a*bump): the boundary is pushed out near the angle pi/4.
+   15 : include "getARGV.idp" // for gestion of FreeFem++ argument and in version 3.10-1 FH
+    2 :  // F. Hecht 
+    3 :  // Usage:  getARGV(n,defaultvalue) // get the fist used default valeu
+    4 :  //  or     getARGV(after,defaultvalue) // get the arg after after 
+    5 :  // the type of delfaut value given the return type: int,double, string
+    6 :  // Modif version 3.54-2  Jan 2018 (add ones include)
+    7 :  IFMACRO(!getARGVidp)
+    8 &  NewMacro getARGVidp 1  EndMacro
+ /* Warning the // comment do not work if some windows macro F. Hecht 
+    9 &    no end !!! */
+   10 &  func int usedARGV(int n)
+   11 & {
+   12 &   int k=1,ii=1,kk=1,ret=-1;
+   13 &   for(int i=1;i<ARGV.n;++i)
+   14 &    {
+   15 &    /* cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   16 &          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   17 &        if(ARGV[i]=="-v") i++;
+   18 &        else if(ARGV[i]=="-fglut") i++;
+   19 &        else if(ARGV[i]=="-ffg") i++;
+   20 &        else if(ARGV[i]=="-glut") i++;
+   21 &        else if(ARGV[i]=="-f") i++;
+   22 &        else if(ARGV[i]=="-nw") ii;
+   23 &        else if(ARGV[i]=="-wait") ii;
+   24 &        else if(ARGV[i]=="-ne") ii;
+   25 &        else if(ARGV[i]=="-cd") ii;
+   26 &        /*else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   27 &        else if(i==1) ii;
+   28 &        else if(kk++==n) {ret=i;}
+   29 &       /* else cout << " +++ \n";*/
+   30 &      }
+   31 &    /*  cout << ret << endl;*/
+   32 &     return ret;
+   33 & }
+   34 & 
+   35 & func int usedARGV(string after)
+   36 & {
+   37 &   int ret=-1;
+   38 &   for(int i=ARGV.n-1;i>=0;--i)        
+   39 &        if(ARGV[i]==after) { ret=++i; break;}
+   40 &   if(ARGV.n<ret) ret=-1;
+   41 &   return ret;
+   42 & }
+   43 & 
+   44 & func int getARGV(int n,int default)
+   45 & {
+   46 &    int d=default;
+   47 &    int k=usedARGV(n);
+   48 &    if(k>0) d=strtol(ARGV[k]);
+   49 &     return d;
+   50 & }
+   51 & func real getARGV(int n,real default)
+   52 & {
+   53 &    real d=default;
+   54 &    int k=usedARGV(n);
+   55 &    if(k>0) d=strtod(ARGV[k]);
+   56 &    return d;
+   57 & }
+   58 & func string getARGV(int n,string default)
+   59 & {
+   60 &    string d=default;
+   61 &    int k=usedARGV(n);
+   62 &    if(k>0) d=ARGV[k];
+   63 &     return d;
+   64 & }
+   65 & 
+   66 & func int getARGV(string after,int default)
+   67 & {
+   68 &    int d=default;
+   69 &    int k=usedARGV(after);
+   70 &    if(k>0) d=strtol(ARGV[k]);
+   71 &     return d;
+   72 & }
+   73 & func real getARGV(string after,real default)
+   74 & {
+   75 &    real d=default;
+   76 &    int k=usedARGV(after);
+   77 &    if(k>0) d=strtod(ARGV[k]);
+   78 &    return d;
+   79 & }
+   80 & func string getARGV(string after,string default)
+   81 & {
+   82 &    string d=default;
+   83 &    int k=usedARGV(after);
+   84 &    if(k>0) d=ARGV[k];
+   85 &     return d;
+   86 & }
+   87 & 
+   88 & /*
+   89 & cout << getARGV(1,100) << endl;
+   90 & cout << getARGV(2,200.) << endl;
+   91 & cout << getARGV(3,"300.000") << endl;
+   92 & cout << getARGV("-n"," xxx") << endl;
+   93 & */
+   94 & ENDIFMACRO
+    8 @  NewMacro getARGVidp 1  EndMacro
+   10 @  /** Warning the // comment do not work if some windows macro F. Hecht 
+   11 @    no end !!! */
+   12 @  func int usedARGV(int n)
+   13 @ {
+   14 @   int k=1,ii=1,kk=1,ret=-1;
+   15 @   for(int i=1;i<ARGV.n;++i)
+   16 @    {
+   17 @    /** cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   18 @          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   19 @        if(ARGV[i]=="-v") i++;
+   20 @        else if(ARGV[i]=="-fglut") i++;
+   21 @        else if(ARGV[i]=="-ffg") i++;
+   22 @        else if(ARGV[i]=="-glut") i++;
+   23 @        else if(ARGV[i]=="-f") i++;
+   24 @        else if(ARGV[i]=="-nw") ii;
+   25 @        else if(ARGV[i]=="-wait") ii;
+   26 @        else if(ARGV[i]=="-ne") ii;
+   27 @        else if(ARGV[i]=="-cd") ii;
+   28 @        /**else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   29 @        else if(i==1) ii;
+   30 @        else if(kk++==n) {ret=i;}
+   31 @       /** else cout << " +++ \n";*/
+   32 @      }
+   33 @    /**  cout << ret << endl;*/
+   34 @     return ret;
+   35 @ }
+   36 @ 
+   37 @ func int usedARGV(string after)
+   38 @ {
+   39 @   int ret=-1;
+   40 @   for(int i=ARGV.n-1;i>=0;--i)        
+   41 @        if(ARGV[i]==after) { ret=++i; break;}
+   42 @   if(ARGV.n<ret) ret=-1;
+   43 @   return ret;
+   44 @ }
+   45 @ 
+   46 @ func int getARGV(int n,int default)
+   47 @ {
+   48 @    int d=default;
+   49 @    int k=usedARGV(n);
+   50 @    if(k>0) d=strtol(ARGV[k]);
+   51 @     return d;
+   52 @ }
+   53 @ func real getARGV(int n,real default)
+   54 @ {
+   55 @    real d=default;
+   56 @    int k=usedARGV(n);
+   57 @    if(k>0) d=strtod(ARGV[k]);
+   58 @    return d;
+   59 @ }
+   60 @ func string getARGV(int n,string default)
+   61 @ {
+   62 @    string d=default;
+   63 @    int k=usedARGV(n);
+   64 @    if(k>0) d=ARGV[k];
+   65 @     return d;
+   66 @ }
+   67 @ 
+   68 @ func int getARGV(string after,int default)
+   69 @ {
+   70 @    int d=default;
+   71 @    int k=usedARGV(after);
+   72 @    if(k>0) d=strtol(ARGV[k]);
+   73 @     return d;
+   74 @ }
+   75 @ func real getARGV(string after,real default)
+   76 @ {
+   77 @    real d=default;
+   78 @    int k=usedARGV(after);
+   79 @    if(k>0) d=strtod(ARGV[k]);
+   80 @    return d;
+   81 @ }
+   82 @ func string getARGV(string after,string default)
+   83 @ {
+   84 @    string d=default;
+   85 @    int k=usedARGV(after);
+   86 @    if(k>0) d=ARGV[k];
+   87 @     return d;
+   88 @ }
+   89 @ 
+   90 @ /**
+   91 @ cout << getARGV(1,100) << endl;
+   92 @ cout << getARGV(2,200.) << endl;
+   93 @ cout << getARGV(3,"300.000") << endl;
+   94 @ cout << getARGV("-n"," xxx") << endl;
+   95 @ */
+   96 @ 
+   95 : //
+   96 : 
+   16 : verbosity = 0;
+   17 : 
+   18 : real p    = getARGV("-p", 0.76);    // pressure (mixed setup)
+   19 : real mu   = getARGV("-mu", 1.0);    // elastic material factor
+   20 : real w0   = getARGV("-w0", 1.0);    // initial growth factor
+   21 : real T    = getARGV("-T", 0.2);     // end time
+   22 : int  nn   = getARGV("-nn", 20);     // boundary points
+   23 : int  tt   = getARGV("-tt", 20);     // time steps
+   24 : real ep   = getARGV("-ep", 0.01);   // regularization eps (0 = no second-gradient term)
+   25 : string bc = getARGV("-bc", "mixed");
+   26 : real ga   = getARGV("-a", 0.2);     // bump amplitude (clamped setup)
+   27 : int adapt = getARGV("-adapt", 0);   // 0 = fixed mesh (default), 1 = adapt to w every step, as in 02
+   28 : real deps = getARGV("-eps", 0.1);   // displacement scale for pictures
+   29 : string expdir = getARGV("-x", "");  // export folder ("" = no export)
+   30 : 
+   31 : border Gamma1(t=0, pi/2){ x=cos(t); y=sin(t); };
+   32 : border Gamma2(t=pi/2, 2*pi){ x=cos(t); y=sin(t); };
+   33 : mesh Th = buildmesh(Gamma1(2*nn) + Gamma2(2*nn));
+   34 : 
+   35 : fespace Vh(Th, P2);
+   36 : Vh u1, u2, z1, z2, v1, v2, s1, s2, wprev, wnext, g1, g2;
+   37 : 
+   38 : macro grad(f) [dx(f), dy(f)]  )  //
+   39 : macro du(a1, a2) (dx(a1)^2 + dy(a1)^2 + dx(a2)^2 + dy(a2)^2)  )  //
+   40 : macro bump() exp(-((x - cos(pi/4))^2 + (y - sin(pi/4))^2)/0.15) //
+   41 : 
+   42 : problem mixedbc([u1, u2, z1, z2], [v1, v2, s1, s2]) =
+   43 :     int2d(Th)( - ep*(grad(z1)    [dx(z1), dy(z1)] '*grad(v1)    [dx(v1), dy(v1)]  + grad(z2)    [dx(z2), dy(z2)] '*grad(v2)    [dx(v2), dy(v2)] )
+   44 :                + mu*wprev*(grad(u1)    [dx(u1), dy(u1)] '*grad(v1)    [dx(v1), dy(v1)]  + grad(u2)    [dx(u2), dy(u2)] '*grad(v2)    [dx(v2), dy(v2)] ) )
+   45 :   - int1d(Th, Gamma2)( mu*p*wprev*(v1*N.x + v2*N.y) )
+   46 :   + int2d(Th)( z1*s1 + z2*s2 + grad(u1)    [dx(u1), dy(u1)] '*grad(s1)    [dx(s1), dy(s1)]  + grad(u2)    [dx(u2), dy(u2)] '*grad(s2)    [dx(s2), dy(s2)]  )
+   47 :   - int1d(Th, Gamma1)( N.x*s1 + N.y*s2 )
+   48 :   + on(Gamma1, u1=x, u2=y)
+   49 :   + on(Gamma2, z1=0, z2=0);
+   50 : 
+   51 : problem clampedbc([u1, u2, z1, z2], [v1, v2, s1, s2]) =
+   52 :     int2d(Th)( - ep*(grad(z1)    [dx(z1), dy(z1)] '*grad(v1)    [dx(v1), dy(v1)]  + grad(z2)    [dx(z2), dy(z2)] '*grad(v2)    [dx(v2), dy(v2)] )
+   53 :                + mu*wprev*(grad(u1)    [dx(u1), dy(u1)] '*grad(v1)    [dx(v1), dy(v1)]  + grad(u2)    [dx(u2), dy(u2)] '*grad(v2)    [dx(v2), dy(v2)] ) )
+   54 :   + int2d(Th)( z1*s1 + z2*s2 + grad(u1)    [dx(u1), dy(u1)] '*grad(s1)    [dx(s1), dy(s1)]  + grad(u2)    [dx(u2), dy(u2)] '*grad(s2)    [dx(s2), dy(s2)]  )
+   55 :   - int1d(Th, Gamma1, Gamma2)( (grad(g1)    [dx(g1), dy(g1)] '*[N.x, N.y])*s1 + (grad(g2)    [dx(g2), dy(g2)] '*[N.x, N.y])*s2 )
+   56 :   + on(Gamma1, Gamma2, u1=g1, u2=g2);
+   57 : 
+   58 : func string pad(int num) {
+   59 :   int w = string(tt).length; int pw = 10^w; string s = num % pw + pw;
+   60 :   return s(1:s.length);
+   61 : }
+   62 : 
+   63 : func int exportstep(int ts, real tm) {
+   64 :   if (expdir == "") return 0;
+   65 :   fespace V1(Th, P1);
+   66 :   V1 st = sqrt(du(u1, u2)         (dx(u1)^2 + dy(u1)^2 + dx( u2)^2 + dy( u2)^2) ), ww = wprev, X = x + deps*(u1 - x), Y = y + deps*(u2 - y);
+   67 :   ofstream f(expdir + "/step-" + pad(ts) + ".txt");
+   68 :   f << Th.nv << " " << Th.nt << " " << tm << endl;
+   69 :   for (int i = 0; i < Th.nv; i++) f << X[][i] << " " << Y[][i] << " " << st[][i] << " " << ww[][i] << endl;
+   70 :   for (int k = 0; k < Th.nt; k++) f << Th[k][0] << " " << Th[k][1] << " " << Th[k][2] << endl;
+   71 :   return 1;
+   72 : }
+   73 : 
+   74 : real dt = T/tt;
+   75 : wprev = w0;
+   76 : cout << "Mesh vertices: " << Th.nv << endl;
+   77 : cout << "Setup: bc=" << bc << " ep=" << ep << " nn=" << nn << " tt=" << tt << " T=" << T << " adapt=" << adapt << endl;
+   78 : for (int ts = 0; ts < tt; ts++) {
+   79 :   real tm = ts*dt;
+   80 :   cout << "Solve process: t = " << tm << ", ts = " << ts << endl;
+   81 :   g1 = x*(1 + ga*bump         exp(-((x - cos(pi/4))^2 + (y - sin(pi/4))^2)/0.15) ); g2 = y*(1 + ga*bump         exp(-((x - cos(pi/4))^2 + (y - sin(pi/4))^2)/0.15) );
+   82 :   if (bc == "clamped") clampedbc; else mixedbc;
+   83 :   Vh st = sqrt(du(u1, u2)         (dx(u1)^2 + dy(u1)^2 + dx( u2)^2 + dy( u2)^2) );
+   84 :   cout << "Max stress = " << st[].max << endl;
+   85 :   exportstep(ts, tm);
+   86 :   wnext = wprev - dt*mu*du(u1, u2)         (dx(u1)^2 + dy(u1)^2 + dx( u2)^2 + dy( u2)^2) *wprev;
+   87 :   cout << "Growth factor, w_min = " << wnext[].min << endl;
+   88 :   if (wnext[].min <= 0) { cout << "Breakdown: growth factor reached zero" << endl; break; }
+   89 :   // Mesh adaptation as in 02 (to w of the previous step), but never at ts = 0:
+   90 :   // there w is constant and adaptmesh would collapse any mesh to a coarse one.
+   91 :   if (adapt && ts > 0) Th = adaptmesh(Th, wprev);
+   92 :   wprev = wnext;
+   93 : }
+   94 : cout << "Done" << endl;
+   95 :  sizestack + 1024 =12864  ( 11840 )
+
+Mesh vertices: 376
+Setup: bc=clamped ep=0.01 nn=20 tt=50 T=1 adapt=0
+Solve process: t = 0, ts = 0
+Max stress = 1.81455
+Growth factor, w_min = 0.934148
+Solve process: t = 0.02, ts = 1
+Max stress = 1.81761
+Growth factor, w_min = 0.872426
+Solve process: t = 0.04, ts = 2
+Max stress = 1.82046
+Growth factor, w_min = 0.8146
+Solve process: t = 0.06, ts = 3
+Max stress = 1.82311
+Growth factor, w_min = 0.76045
+Solve process: t = 0.08, ts = 4
+Max stress = 1.82561
+Growth factor, w_min = 0.709764
+Solve process: t = 0.1, ts = 5
+Max stress = 1.82953
+Growth factor, w_min = 0.66234
+Solve process: t = 0.12, ts = 6
+Max stress = 1.8332
+Growth factor, w_min = 0.617986
+Solve process: t = 0.14, ts = 7
+Max stress = 1.83661
+Growth factor, w_min = 0.576518
+Solve process: t = 0.16, ts = 8
+Max stress = 1.83976
+Growth factor, w_min = 0.537763
+Solve process: t = 0.18, ts = 9
+Max stress = 1.84267
+Growth factor, w_min = 0.501276
+Solve process: t = 0.2, ts = 10
+Max stress = 1.84531
+Growth factor, w_min = 0.467137
+Solve process: t = 0.22, ts = 11
+Max stress = 1.84772
+Growth factor, w_min = 0.43524
+Solve process: t = 0.24, ts = 12
+Max stress = 1.84987
+Growth factor, w_min = 0.405452
+Solve process: t = 0.26, ts = 13
+Max stress = 1.85179
+Growth factor, w_min = 0.377645
+Solve process: t = 0.28, ts = 14
+Max stress = 1.85347
+Growth factor, w_min = 0.351698
+Solve process: t = 0.3, ts = 15
+Max stress = 1.85493
+Growth factor, w_min = 0.327496
+Solve process: t = 0.32, ts = 16
+Max stress = 1.85617
+Growth factor, w_min = 0.304929
+Solve process: t = 0.34, ts = 17
+Max stress = 1.8572
+Growth factor, w_min = 0.283894
+Solve process: t = 0.36, ts = 18
+Max stress = 1.85802
+Growth factor, w_min = 0.264292
+Solve process: t = 0.38, ts = 19
+Max stress = 1.85865
+Growth factor, w_min = 0.246032
+Solve process: t = 0.4, ts = 20
+Max stress = 1.8591
+Growth factor, w_min = 0.229025
+Solve process: t = 0.42, ts = 21
+Max stress = 1.85936
+Growth factor, w_min = 0.213189
+Solve process: t = 0.44, ts = 22
+Max stress = 1.85946
+Growth factor, w_min = 0.198447
+Solve process: t = 0.46, ts = 23
+Max stress = 1.8594
+Growth factor, w_min = 0.184725
+Solve process: t = 0.48, ts = 24
+Max stress = 1.85919
+Growth factor, w_min = 0.171954
+Solve process: t = 0.5, ts = 25
+Max stress = 1.85884
+Growth factor, w_min = 0.160071
+Solve process: t = 0.52, ts = 26
+Max stress = 1.85836
+Growth factor, w_min = 0.149015
+Solve process: t = 0.54, ts = 27
+Max stress = 1.85776
+Growth factor, w_min = 0.138729
+Solve process: t = 0.56, ts = 28
+Max stress = 1.85705
+Growth factor, w_min = 0.129161
+Solve process: t = 0.58, ts = 29
+Max stress = 1.85623
+Growth factor, w_min = 0.12026
+Solve process: t = 0.6, ts = 30
+Max stress = 1.85531
+Growth factor, w_min = 0.111981
+Solve process: t = 0.62, ts = 31
+Max stress = 1.85431
+Growth factor, w_min = 0.10428
+Solve process: t = 0.64, ts = 32
+Max stress = 1.85323
+Growth factor, w_min = 0.0971171
+Solve process: t = 0.66, ts = 33
+Max stress = 1.85207
+Growth factor, w_min = 0.0904545
+Solve process: t = 0.68, ts = 34
+Max stress = 1.85085
+Growth factor, w_min = 0.0842572
+Solve process: t = 0.7, ts = 35
+Max stress = 1.84957
+Growth factor, w_min = 0.0784925
+Solve process: t = 0.72, ts = 36
+Max stress = 1.84824
+Growth factor, w_min = 0.0731299
+Solve process: t = 0.74, ts = 37
+Max stress = 1.84686
+Growth factor, w_min = 0.0681411
+Solve process: t = 0.76, ts = 38
+Max stress = 1.84545
+Growth factor, w_min = 0.0634998
+Solve process: t = 0.78, ts = 39
+Max stress = 1.84399
+Growth factor, w_min = 0.0591814
+Solve process: t = 0.8, ts = 40
+Max stress = 1.84252
+Growth factor, w_min = 0.0551632
+Solve process: t = 0.82, ts = 41
+Max stress = 1.84101
+Growth factor, w_min = 0.0514238
+Solve process: t = 0.84, ts = 42
+Max stress = 1.83949
+Growth factor, w_min = 0.0479438
+Solve process: t = 0.86, ts = 43
+Max stress = 1.83795
+Growth factor, w_min = 0.0447046
+Solve process: t = 0.88, ts = 44
+Max stress = 1.83641
+Growth factor, w_min = 0.0416894
+Solve process: t = 0.9, ts = 45
+Max stress = 1.83485
+Growth factor, w_min = 0.0388823
+Solve process: t = 0.92, ts = 46
+Max stress = 1.83329
+Growth factor, w_min = 0.0362686
+Solve process: t = 0.94, ts = 47
+Max stress = 1.83174
+Growth factor, w_min = 0.0338348
+Solve process: t = 0.96, ts = 48
+Max stress = 1.83018
+Growth factor, w_min = 0.0315682
+Solve process: t = 0.98, ts = 49
+Max stress = 1.82863
+Growth factor, w_min = 0.029457
+Done

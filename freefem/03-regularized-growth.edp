@@ -24,7 +24,7 @@ int  tt   = getARGV("-tt", 20);     // time steps
 real ep   = getARGV("-ep", 0.01);   // regularization eps (0 = no second-gradient term)
 string bc = getARGV("-bc", "mixed");
 real ga   = getARGV("-a", 0.2);     // bump amplitude (clamped setup)
-int adapt = getARGV("-adapt", 1);   // 1 = adapt mesh to w every step, as in 02
+int adapt = getARGV("-adapt", 0);   // 0 = fixed mesh (default), 1 = adapt to w every step, as in 02
 real deps = getARGV("-eps", 0.1);   // displacement scale for pictures
 string expdir = getARGV("-x", "");  // export folder ("" = no export)
 
@@ -73,6 +73,7 @@ func int exportstep(int ts, real tm) {
 
 real dt = T/tt;
 wprev = w0;
+cout << "Mesh vertices: " << Th.nv << endl;
 cout << "Setup: bc=" << bc << " ep=" << ep << " nn=" << nn << " tt=" << tt << " T=" << T << " adapt=" << adapt << endl;
 for (int ts = 0; ts < tt; ts++) {
   real tm = ts*dt;
@@ -85,7 +86,9 @@ for (int ts = 0; ts < tt; ts++) {
   wnext = wprev - dt*mu*du(u1, u2)*wprev;
   cout << "Growth factor, w_min = " << wnext[].min << endl;
   if (wnext[].min <= 0) { cout << "Breakdown: growth factor reached zero" << endl; break; }
-  if (adapt) Th = adaptmesh(Th, wprev);  // same order as in 02: adapt to w of the previous step
+  // Mesh adaptation as in 02 (to w of the previous step), but never at ts = 0:
+  // there w is constant and adaptmesh would collapse any mesh to a coarse one.
+  if (adapt && ts > 0) Th = adaptmesh(Th, wprev);
   wprev = wnext;
 }
 cout << "Done" << endl;

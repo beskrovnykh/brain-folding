@@ -60,14 +60,16 @@ plot(Th, wait=true);
 fespace Vh(Th, P2);
 Vh u1, u2; // Unknown functions, u1 and u2 describes movement of materail particles
 Vh v1, v2; // Test functions, is needed for weak formulation of the problem
-Vh wprev, wnext; // Unknown functions, w describes growth i.e. growh factor
+// Growth factor in P1: interpolation to an adapted mesh keeps it positive (P2 overshoots below zero)
+fespace Wh(Th, P1);
+Wh wprev, wnext; // Unknown functions, w describes growth i.e. growh factor
 
 // The space of FE functions defined on moving material mesh TMh
 fespace VMh(TMh, P2);
 // This space is introduced to visualize the solution on each time step
 
 // System of elasticity equations  parameterized by wprev scalar quantity
-problem elasticity([u1, u2], [v1, v2], solver=GMRES) =
+problem elasticity([u1, u2], [v1, v2], solver=sparsesolver) = // direct solver: unpreconditioned GMRES stalled
   - int2d(Th)(a(u1, u2, v1, v2, wprev))
   + int1d(Th, Gamma2)(mu*p*wprev*(v1*N.x+v2*N.y))
   + on(Gamma1, u1=x)
@@ -156,14 +158,16 @@ func int plotmaterial(real time, int ts) {
       pltf(TMh, stress, text, 1)
     }
   }
-  // Plot growth factor
+  // Plot growth factor. w is P1; the plot macros copy arrays into the P2 space VMh,
+  // so pass its P2 interpolant on Th (same numbering as VMh on the moved mesh).
+  Vh wp2 = wprev;
   {
     string fullpath = path + "growth_factor-" + padzeros(ts) + pfx + ".ps";
     string text = "Growth factor: eps = " + eps + ", t = " + time;
     if (shouldsaveps(ts, am)) {
-      spltf(TMh, wprev, text, fullpath)
+      spltf(TMh, wp2, text, fullpath)
     } else {
-      pltf(TMh, wprev, text, 2)
+      pltf(TMh, wp2, text, 2)
     }
   }
   return 1;
@@ -182,7 +186,8 @@ macro ltwo(u1, u2) sqrt(int2d(Th)(pow(u1,2)+pow(u2,2))) //
 macro scltwo(u) sqrt(int2d(Th)(pow(u,2))) //
 
 // Define arrays of FE functions to keep the solution of the problem
-Vh[int] wt(tt+1), ut1(tt+1), ut2(tt+1);
+Wh[int] wt(tt+1);
+Vh[int] ut1(tt+1), ut2(tt+1);
 
 // Define array of time steps
 real[int] times(0:tt); times /= tt; times *= T;
@@ -198,10 +203,14 @@ func int solvematerialevolution() {
       elasticity;
       cout << "Success: area = " << vol(u1, u2) << endl;
       plotmaterial(times[ts], ts);
-      wnext = wprev - dt*h(u1, u2, wprev);
+      // Exact solution of dw/dt = -mu*|grad u|^2*w on the step (u frozen): stays positive for any dt.
+      // (The explicit step w - dt*h(u1, u2, w) used before goes negative where |grad u| is large.)
+      wnext = wprev*exp(-dt*mu*du(u1, u2));
       cout << "Growth factor, w_min = " << wnext[].min << endl;
       wt[ts+1] = wnext; ut1[ts] = u1; ut2[ts] = u2;
-      Th = adaptmesh(Th, wprev);
+      // Never adapt at ts = 0: w is constant there and adaptmesh collapses any mesh to ~40 vertices,
+      // which made the mesh-size (nn) checks meaningless.
+      if (ts > 0) Th = adaptmesh(Th, wprev);
       wprev = wnext;
     }
     ut1[tt] = ut1[tt-1]; ut2[tt] = ut2[tt-1];

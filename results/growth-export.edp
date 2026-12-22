@@ -1,3 +1,6 @@
+// Copy of the 2019 freefem/02-material-evolution.edp BEFORE the December 2026 fixes
+// (explicit step, adaptation at step 0, P2 w, GMRES), plus an export function.
+// Used only for results/snapshots.png and results/convergence.png (original behaviour).
 include "getARGV.idp"
 verbosity = 1;
 bool debug = true;

@@ -11,10 +11,10 @@ Journal of Applied and Industrial Mathematics, 2017, 11(3), 312-324, [doi:10.113
 ## Model
 
 - The domain is the unit disk. A quarter of the boundary (`Gamma1`) is fixed, the rest (`Gamma2`) is loaded by pressure `p`.
-- `u = (u1, u2)` is the position of material particles, found from an elasticity problem in weak form (P2 elements, GMRES).
-- `w` is the growth factor. It scales both the stiffness and the boundary load,
-  and evolves in time by an explicit Euler step: `w(t+dt) = w(t) - dt * mu * |grad u|^2 * w(t)`.
-- On every time step the mesh is adapted to `w`, and the deformed material is drawn on a moving mesh.
+- `u = (u1, u2)` is the position of material particles, found from an elasticity problem in weak form (P2 elements, direct solver).
+- `w` is the growth factor (P1). It scales both the stiffness and the boundary load, and is updated by the exact
+  step for frozen `u`: `w(t+dt) = w(t) * exp(-dt * mu * |grad u|^2)` (the 2019 code used the explicit Euler step).
+- The mesh is adapted to `w` from step 1 on, and the deformed material is drawn on a moving mesh.
   `eps` scales the displacement so that the moving mesh never folds over.
 
 ## Files
@@ -24,6 +24,7 @@ Journal of Applied and Industrial Mathematics, 2017, 11(3), 312-324, [doi:10.113
 | `freefem/01-linear-elastic.edp` | Warm-up: a single linear elastic problem for three pressures. Shows how the area changes and how to scale the displacement when the deformed mesh would fold. |
 | `freefem/02-material-evolution.edp` | The main model: growth in time. Plots stress and growth factor on the deformed body, writes `time-area`, `time-w_min`, `time-w_max`, `time-u_norm`, `time-w_norm` as `.dat` files. All parameters come from the command line. |
 | `python/freefem.py` | Runner: calls FreeFem++ with parameters, sweeps one parameter over a list of values, converts `.ps` to `.pdf`, merges frames and plots the `.dat` series on one chart per quantity. |
+| `freefem/03-regularized-growth.edp` | 2D analogue with the second-gradient regularization of the paper (see below). |
 | `python/02-material-evolution-tests.py` | Convergence and sensitivity checks: number of time steps `tt`, mesh size `nn`, end time `T`, L2 norms, and the behaviour near the singularity. |
 
 ## Parameters of `02-material-evolution.edp`
@@ -58,98 +59,84 @@ python 02-material-evolution-tests.py   # edit __main__ to pick a check
 
 Results go to `output/<name>/` (`dat/`, `ps/`, `pdf/`).
 
+## Fixes to the 2019 code (December 2026)
+
+Numerical problems found when the code was rerun, fixed in new commits (the 2019 history is kept):
+
+- `adaptmesh` ran at the first step, where `w` is constant, and collapsed any mesh to about 40 vertices.
+  So the 2019 mesh-size (`nn`) checks compared the same coarse mesh. Now the mesh is not adapted at step 0.
+- The explicit step `w - dt*mu*|grad u|^2*w` went negative where the stress is large. Now the step uses the exact
+  solution on the step, `w*exp(-dt*mu*|grad u|^2)`, and `w` is stored in P1, so interpolation to an adapted mesh
+  cannot push it below zero.
+- GMRES stopped converging once `w` went negative and the problem lost coercivity; a direct solver is now used.
+- `python/freefem.py` called FreeFem++ and `ps2pdf` with `shell=True` and an argument list, which on Linux/macOS
+  runs only the first word. Fixed.
+
 ## Results
 
-Recomputed in December 2026 with FreeFem++ 4.17 (official Docker image `freefem/freefem:v4.17-docker`).
-The 2019 model code is unchanged; `results/growth-export.edp` is a copy of `02-material-evolution.edp`
-with one extra function that writes the deformed mesh, stress and growth factor at every step,
-so the pictures can be drawn with matplotlib.
+Computed with FreeFem++ 4.17 (Docker image `freefem/freefem:v4.17-docker`) using
+`freefem/03-regularized-growth.edp` on **fixed meshes** (`nn` = 20, 40, 80, `tt` = 50, `T` = 1).
+Mesh adaptation is left out on purpose: in the 2019 setup it keeps refining towards the singular points
+and the outcome then depends on the number of adaptations rather than on the model.
 
-### Where the body grows and where it breaks down
+The script is a **2D scalar analogue** motivated by the paper, not the paper's model. It adds the paper's
+second-gradient term `eps*|Lap u|^2/2` (Falk model, surface effects) and can use the paper's boundary conditions.
+It differs from the paper in the energy (here `mu*w*|grad u|^2/2`; the paper has `(det K)^-1 W(Du K)` with a growth
+tensor `K`), in dimension (2D vs 3D), in the growth law (here `G = -mu|grad u|^2`, unbounded, against assumption (e)),
+and in the loads (a pressure on part of the boundary in the 2019 setup). The theorem does not apply to it directly.
 
-![snapshots](results/snapshots.png)
-
-`nn = 20`, `tt = 20`, `T = 0.2`. Stress concentrates at the two points where the fixed part of the boundary
-meets the loaded part (red circles). The growth factor falls fastest there, and the adaptive mesh
-keeps refining towards these points.
-
-### Convergence check
-
-![convergence](results/convergence.png)
-
-The minimum of the growth factor reaches zero after roughly the same *number of steps*, not at the same *time*:
-about t = 0.19 for `tt = 5`, 0.11 for `tt = 10`, 0.055 for `tt = 20`, 0.033 for `tt = 40`, 0.016 for `tt = 80`.
-Refining the mesh (`nn` from 10 to 40) does not change the picture.
-After that `w` turns negative, the elasticity problem degenerates and GMRES stops converging.
-
-So the discrete scheme does not converge in time. The likely reason is the stress singularity at the boundary
-junctions: each mesh adaptation resolves the singular point better, the computed `|grad u|` there grows,
-and the explicit step drives `w` below zero sooner. (The July 2019 history also has a failing convergence
-test, but that one was caused by a mesh reset inside the test and was fixed.) A model without such
-singular behaviour needs a regularized formulation, which is the subject of the paper above.
-
-### Reproduce
-
-```sh
-docker run --rm -v "$PWD":/work -w /work/freefem freefem/freefem:v4.17-docker \
-  bash -lc 'mkdir -p ../output/x/dat ../output/x/ps ../results/data &&
-            FreeFem++ -nw -f ../results/growth-export.edp -o x -nn 20 -tt 20 -T 0.2'
-python3 results/plot_snapshots.py 0 2 4
-
-# sweeps: write logs to results/logs/tt-<N>.log and nn-<N>.log, then
-python3 results/plot_convergence.py
-```
-
-`results/data/` and `results/logs/` hold the raw output used for the pictures.
-
-## Regularized model (from the paper)
-
-The paper above proves global existence for a *regularized* problem. Compared with the 2019 code it has
-three differences: a second-gradient term `eps*|Lap u|^2/2` in the stored energy (Falk model, surface effects),
-the same type of boundary condition on the whole boundary (`u = g`, `du/dn = dg/dn`), and a bounded growth law.
-`freefem/03-regularized-growth.edp` adds the first two. The growth law is left unbounded on purpose,
-to see what the regularization alone does.
-
-The equilibrium becomes fourth order, `eps*Lap^2 u - div(mu*w*grad u) = f`. It is solved with the
-Ciarlet-Raviart mixed method: `z = Lap u` is an extra unknown, both `u` and `z` are P2.
-With `-ep 0` the script reproduces `02-material-evolution.edp` (breakdown at the same step).
-
+The fourth-order equation `eps*Lap^2 u - div(mu*w*grad u) = 0` is solved with the Ciarlet-Raviart mixed method
+(`z = Lap u` is an extra unknown, P2/P2). The time step is the explicit step of the paper's scheme (6).
 Two setups (`-bc`):
-- `mixed`: as in 2019, a clamped quarter of the boundary and pressure on the rest;
-- `clamped`: as in the paper, the whole boundary is clamped and pushed out near the top right
-  (`g = x*(1 + 0.2*bump)`).
+- `mixed`: the 2019 setup. A quarter of the boundary is clamped (`u = x`, `du/dn = n`), the rest is free and loaded
+  by the pressure `p*w`; for `eps > 0` the free edge also gets `Lap u = 0` (the natural condition of the energy).
+- `clamped`: the paper's boundary conditions on the whole boundary, `u = g`, `du/dn = dg/dn`,
+  with `g = x*(1 + 0.2*bump)` pushing the boundary out near the top right. At `eps = 0` only `u = g` is kept.
 
-### Results
+![mesh study](results/fixed/mesh-study.png)
 
-![eps sweep](results/regularized/eps-sweep.png)
-
-| Setup | eps | Outcome |
+| Setup | eps | Breakdown time (growth factor hits zero) for nn = 20 / 40 / 80 |
 |---|---|---|
-| mixed (2019) | 0, 0.001, 0.01, 0.1 | breaks down after 6-9 steps, max stress 13-23 |
-| clamped (paper) | 0 | breaks down at t ≈ 0.45, max stress grows to 10.9 |
-| clamped (paper) | 0.001, 0.01, 0.1 | stable up to T = 1, max stress stays ≈ 1.9, growth factor stays positive |
+| 2019 | 0 | 0.80 / 0.60 / 0.38: earlier on finer meshes, no limit |
+| 2019 | 0.01 | none / 0.92 / none, and min w ≈ 2e-5 at t = 1 on nn = 80: mesh-dependent |
+| paper | 0 | 0.41 / 0.39 / 0.38: converges, a real breakdown |
+| paper | 0.01 | none; min w at t = 1: 0.0295 / 0.0300 / 0.0301 |
 
-- The second-gradient term alone does not save the mixed setup: the two points where the clamped and the loaded
-  parts of the boundary meet keep producing a stress peak.
-- With the boundary conditions of the paper the same term removes the blow-up, even with the unbounded growth law.
-  Without it (`eps = 0`) the stress concentrates where the boundary is pushed out and the growth factor hits zero:
+Breakdown = the explicit step of scheme (6) gives `w <= 0`, i.e. `dt*max|grad u|^2 >= 1` at some node;
+times are linear zero crossings.
 
-![snapshots](results/regularized/snapshots.png)
+- **2019 setup.** At the two points where the clamped and the loaded parts of the boundary meet, `|grad u|` is
+  unbounded (for `eps = 0` it behaves like `r^(-1/2)`), so the growth factor of the continuous problem vanishes
+  there at once. Discrete breakdown times only reflect how finely the mesh resolves these points.
+  The regularization delays the breakdown on a given mesh but does not remove the mesh dependence.
+- **Paper setup, eps = 0.** The stress localizes where the boundary is pushed out (low `w` makes `|grad u|`
+  larger, which lowers `w` faster) and the growth factor reaches zero at t ≈ 0.4 on every mesh (nn = 20, 40, 80).
+- **Paper setup, eps > 0.** No breakdown up to T = 1 for eps = 0.001, 0.01, 0.1; max stress stays at 1.77-2.23.
+  As `w` decreases the `eps|Lap u|^2` term takes over, `u` stays smooth, and `w` decays exponentially
+  (still towards zero, about `exp(-3.4 t)` for eps = 0.01), even with the unbounded growth law.
 
-### Convergence (paper setup, eps = 0.01)
+![snapshots](results/fixed/snapshots.png)
 
-![convergence](results/regularized/convergence.png)
+Convergence for the paper setup, eps = 0.01, nn = 40 (observed): min w at t = 1 is 0.0262, 0.0300, 0.0319, 0.0329
+for `tt` = 25, 50, 100, 200. The differences halve with the time step: first order, as expected for an explicit step.
 
-Final min growth factor at t = 1: 0.0165, 0.0249, 0.0294, 0.0317 for `tt` = 10, 20, 40, 80.
-The differences halve with the time step, so the scheme converges with first order, as expected for an explicit step.
-Mesh refinement: 0.0250, 0.0249, 0.0247 for `nn` = 10, 20, 40.
+![time step and eps](results/fixed/time-and-eps.png)
 
-Next step: the bounded growth law from the paper.
+The earlier pictures in `results/snapshots.png` and `results/convergence.png` show the original 2019 code
+(adaptive mesh, explicit step, before the fixes above; script `results/growth-export.edp`): stress at the junctions, and a breakdown after a nearly fixed
+number of steps, caused by the adaptation.
 
 ### Reproduce
 
 ```sh
-docker run --rm -v "$PWD":/work -w /work/freefem freefem/freefem:v4.17-docker \
-  bash -lc 'FreeFem++ -nw -f 03-regularized-growth.edp -bc clamped -ep 0.01 -T 1 -tt 20 -nn 20'
-python3 results/regularized/plot.py   # reads results/regularized/logs and data-*
+./results/fixed/run.sh          # all runs above, writes results/fixed/logs and data-*
+python3 results/fixed/plot.py   # pictures
 ```
+
+## Motivation and next steps
+
+The mixed setup (part of the boundary attached, part free) was meant as a model of growth localizing near the
+attachment, as a possible link to cortical folding (idea of P. I. Plotnikov). Folds as such need a different model: a thin cortex growing
+faster than the core, a growth tensor and nonlinear elasticity, where folds appear as a loss of stability.
+A smaller next step is a well-posed version of the mixed setup: a smooth transition between the attached and free
+boundary instead of a jump, and a bounded growth law as in the paper.
