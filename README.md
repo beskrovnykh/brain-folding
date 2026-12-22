@@ -101,3 +101,55 @@ python3 results/plot_convergence.py
 ```
 
 `results/data/` and `results/logs/` hold the raw output used for the pictures.
+
+## Regularized model (from the paper)
+
+The paper above proves global existence for a *regularized* problem. Compared with the 2019 code it has
+three differences: a second-gradient term `eps*|Lap u|^2/2` in the stored energy (Falk model, surface effects),
+the same type of boundary condition on the whole boundary (`u = g`, `du/dn = dg/dn`), and a bounded growth law.
+`freefem/03-regularized-growth.edp` adds the first two. The growth law is left unbounded on purpose,
+to see what the regularization alone does.
+
+The equilibrium becomes fourth order, `eps*Lap^2 u - div(mu*w*grad u) = f`. It is solved with the
+Ciarlet-Raviart mixed method: `z = Lap u` is an extra unknown, both `u` and `z` are P2.
+With `-ep 0` the script reproduces `02-material-evolution.edp` (breakdown at the same step).
+
+Two setups (`-bc`):
+- `mixed`: as in 2019, a clamped quarter of the boundary and pressure on the rest;
+- `clamped`: as in the paper, the whole boundary is clamped and pushed out near the top right
+  (`g = x*(1 + 0.2*bump)`).
+
+### Results
+
+![eps sweep](results/regularized/eps-sweep.png)
+
+| Setup | eps | Outcome |
+|---|---|---|
+| mixed (2019) | 0, 0.001, 0.01, 0.1 | breaks down after 6-9 steps, max stress 13-23 |
+| clamped (paper) | 0 | breaks down at t ≈ 0.45, max stress grows to 10.9 |
+| clamped (paper) | 0.001, 0.01, 0.1 | stable up to T = 1, max stress stays ≈ 1.9, growth factor stays positive |
+
+- The second-gradient term alone does not save the mixed setup: the two points where the clamped and the loaded
+  parts of the boundary meet keep producing a stress peak.
+- With the boundary conditions of the paper the same term removes the blow-up, even with the unbounded growth law.
+  Without it (`eps = 0`) the stress concentrates where the boundary is pushed out and the growth factor hits zero:
+
+![snapshots](results/regularized/snapshots.png)
+
+### Convergence (paper setup, eps = 0.01)
+
+![convergence](results/regularized/convergence.png)
+
+Final min growth factor at t = 1: 0.0165, 0.0249, 0.0294, 0.0317 for `tt` = 10, 20, 40, 80.
+The differences halve with the time step, so the scheme converges with first order, as expected for an explicit step.
+Mesh refinement: 0.0250, 0.0249, 0.0247 for `nn` = 10, 20, 40.
+
+Next step: the bounded growth law from the paper.
+
+### Reproduce
+
+```sh
+docker run --rm -v "$PWD":/work -w /work/freefem freefem/freefem:v4.17-docker \
+  bash -lc 'FreeFem++ -nw -f 03-regularized-growth.edp -bc clamped -ep 0.01 -T 1 -tt 20 -nn 20'
+python3 results/regularized/plot.py   # reads results/regularized/logs and data-*
+```

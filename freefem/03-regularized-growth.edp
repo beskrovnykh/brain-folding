@@ -1,0 +1,91 @@
+// Growth model with the second-gradient (Falk) regularization from
+// A. V. Beskrovnykh, Sib. Zh. Ind. Mat. 2017, 20(3): the stored energy gets the
+// term eps*|Lap u|^2/2, so equilibrium becomes eps*Lap^2 u - div(T) = f.
+// The growth law is the same unbounded one as in 02-material-evolution.edp:
+//   w(t+dt) = w(t) - dt*mu*|grad u|^2*w(t).
+//
+// The fourth-order problem is solved with the Ciarlet-Raviart mixed method:
+// z = Lap u is an extra unknown, both u and z are P2.
+//
+// Two boundary setups (-bc):
+//   mixed   : as in 02-material-evolution.edp. Gamma1 (quarter) clamped: u = x, du/dn = n;
+//             Gamma2 loaded by pressure p*w, with Lap u = 0.
+//   clamped : as in the paper. u = g and du/dn = dg/dn on the whole boundary,
+//             g = x*(1 + a*bump): the boundary is pushed out near the angle pi/4.
+include "getARGV.idp"
+verbosity = 0;
+
+real p    = getARGV("-p", 0.76);    // pressure (mixed setup)
+real mu   = getARGV("-mu", 1.0);    // elastic material factor
+real w0   = getARGV("-w0", 1.0);    // initial growth factor
+real T    = getARGV("-T", 0.2);     // end time
+int  nn   = getARGV("-nn", 20);     // boundary points
+int  tt   = getARGV("-tt", 20);     // time steps
+real ep   = getARGV("-ep", 0.01);   // regularization eps (0 = no second-gradient term)
+string bc = getARGV("-bc", "mixed");
+real ga   = getARGV("-a", 0.2);     // bump amplitude (clamped setup)
+int adapt = getARGV("-adapt", 1);   // 1 = adapt mesh to w every step, as in 02
+real deps = getARGV("-eps", 0.1);   // displacement scale for pictures
+string expdir = getARGV("-x", "");  // export folder ("" = no export)
+
+border Gamma1(t=0, pi/2){ x=cos(t); y=sin(t); };
+border Gamma2(t=pi/2, 2*pi){ x=cos(t); y=sin(t); };
+mesh Th = buildmesh(Gamma1(2*nn) + Gamma2(2*nn));
+
+fespace Vh(Th, P2);
+Vh u1, u2, z1, z2, v1, v2, s1, s2, wprev, wnext, g1, g2;
+
+macro grad(f) [dx(f), dy(f)] //
+macro du(a1, a2) (dx(a1)^2 + dy(a1)^2 + dx(a2)^2 + dy(a2)^2) //
+macro bump() exp(-((x - cos(pi/4))^2 + (y - sin(pi/4))^2)/0.15) //
+
+problem mixedbc([u1, u2, z1, z2], [v1, v2, s1, s2]) =
+    int2d(Th)( - ep*(grad(z1)'*grad(v1) + grad(z2)'*grad(v2))
+               + mu*wprev*(grad(u1)'*grad(v1) + grad(u2)'*grad(v2)) )
+  - int1d(Th, Gamma2)( mu*p*wprev*(v1*N.x + v2*N.y) )
+  + int2d(Th)( z1*s1 + z2*s2 + grad(u1)'*grad(s1) + grad(u2)'*grad(s2) )
+  - int1d(Th, Gamma1)( N.x*s1 + N.y*s2 )
+  + on(Gamma1, u1=x, u2=y)
+  + on(Gamma2, z1=0, z2=0);
+
+problem clampedbc([u1, u2, z1, z2], [v1, v2, s1, s2]) =
+    int2d(Th)( - ep*(grad(z1)'*grad(v1) + grad(z2)'*grad(v2))
+               + mu*wprev*(grad(u1)'*grad(v1) + grad(u2)'*grad(v2)) )
+  + int2d(Th)( z1*s1 + z2*s2 + grad(u1)'*grad(s1) + grad(u2)'*grad(s2) )
+  - int1d(Th, Gamma1, Gamma2)( (grad(g1)'*[N.x, N.y])*s1 + (grad(g2)'*[N.x, N.y])*s2 )
+  + on(Gamma1, Gamma2, u1=g1, u2=g2);
+
+func string pad(int num) {
+  int w = string(tt).length; int pw = 10^w; string s = num % pw + pw;
+  return s(1:s.length);
+}
+
+func int exportstep(int ts, real tm) {
+  if (expdir == "") return 0;
+  fespace V1(Th, P1);
+  V1 st = sqrt(du(u1, u2)), ww = wprev, X = x + deps*(u1 - x), Y = y + deps*(u2 - y);
+  ofstream f(expdir + "/step-" + pad(ts) + ".txt");
+  f << Th.nv << " " << Th.nt << " " << tm << endl;
+  for (int i = 0; i < Th.nv; i++) f << X[][i] << " " << Y[][i] << " " << st[][i] << " " << ww[][i] << endl;
+  for (int k = 0; k < Th.nt; k++) f << Th[k][0] << " " << Th[k][1] << " " << Th[k][2] << endl;
+  return 1;
+}
+
+real dt = T/tt;
+wprev = w0;
+cout << "Setup: bc=" << bc << " ep=" << ep << " nn=" << nn << " tt=" << tt << " T=" << T << " adapt=" << adapt << endl;
+for (int ts = 0; ts < tt; ts++) {
+  real tm = ts*dt;
+  cout << "Solve process: t = " << tm << ", ts = " << ts << endl;
+  g1 = x*(1 + ga*bump); g2 = y*(1 + ga*bump);
+  if (bc == "clamped") clampedbc; else mixedbc;
+  Vh st = sqrt(du(u1, u2));
+  cout << "Max stress = " << st[].max << endl;
+  exportstep(ts, tm);
+  wnext = wprev - dt*mu*du(u1, u2)*wprev;
+  cout << "Growth factor, w_min = " << wnext[].min << endl;
+  if (wnext[].min <= 0) { cout << "Breakdown: growth factor reached zero" << endl; break; }
+  if (adapt) Th = adaptmesh(Th, wprev);  // same order as in 02: adapt to w of the previous step
+  wprev = wnext;
+}
+cout << "Done" << endl;
