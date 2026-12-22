@@ -1,0 +1,837 @@
+-- FreeFem++ v4.17 (Sun Jul 19 15:05:54 UTC 2026 - git no git)
+   file : 02-material-evolution.edp
+ Load: lg_fem lg_mesh lg_mesh3 eigenvalue 
+    1 : include "getARGV.idp" // for gestion of FreeFem++ argument and in version 3.10-1 FH
+    2 :  // F. Hecht 
+    3 :  // Usage:  getARGV(n,defaultvalue) // get the fist used default valeu
+    4 :  //  or     getARGV(after,defaultvalue) // get the arg after after 
+    5 :  // the type of delfaut value given the return type: int,double, string
+    6 :  // Modif version 3.54-2  Jan 2018 (add ones include)
+    7 :  IFMACRO(!getARGVidp)
+    8 &  NewMacro getARGVidp 1  EndMacro
+ /* Warning the // comment do not work if some windows macro F. Hecht 
+    9 &    no end !!! */
+   10 &  func int usedARGV(int n)
+   11 & {
+   12 &   int k=1,ii=1,kk=1,ret=-1;
+   13 &   for(int i=1;i<ARGV.n;++i)
+   14 &    {
+   15 &    /* cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   16 &          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   17 &        if(ARGV[i]=="-v") i++;
+   18 &        else if(ARGV[i]=="-fglut") i++;
+   19 &        else if(ARGV[i]=="-ffg") i++;
+   20 &        else if(ARGV[i]=="-glut") i++;
+   21 &        else if(ARGV[i]=="-f") i++;
+   22 &        else if(ARGV[i]=="-nw") ii;
+   23 &        else if(ARGV[i]=="-wait") ii;
+   24 &        else if(ARGV[i]=="-ne") ii;
+   25 &        else if(ARGV[i]=="-cd") ii;
+   26 &        /*else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   27 &        else if(i==1) ii;
+   28 &        else if(kk++==n) {ret=i;}
+   29 &       /* else cout << " +++ \n";*/
+   30 &      }
+   31 &    /*  cout << ret << endl;*/
+   32 &     return ret;
+   33 & }
+   34 & 
+   35 & func int usedARGV(string after)
+   36 & {
+   37 &   int ret=-1;
+   38 &   for(int i=ARGV.n-1;i>=0;--i)        
+   39 &        if(ARGV[i]==after) { ret=++i; break;}
+   40 &   if(ARGV.n<ret) ret=-1;
+   41 &   return ret;
+   42 & }
+   43 & 
+   44 & func int getARGV(int n,int default)
+   45 & {
+   46 &    int d=default;
+   47 &    int k=usedARGV(n);
+   48 &    if(k>0) d=strtol(ARGV[k]);
+   49 &     return d;
+   50 & }
+   51 & func real getARGV(int n,real default)
+   52 & {
+   53 &    real d=default;
+   54 &    int k=usedARGV(n);
+   55 &    if(k>0) d=strtod(ARGV[k]);
+   56 &    return d;
+   57 & }
+   58 & func string getARGV(int n,string default)
+   59 & {
+   60 &    string d=default;
+   61 &    int k=usedARGV(n);
+   62 &    if(k>0) d=ARGV[k];
+   63 &     return d;
+   64 & }
+   65 & 
+   66 & func int getARGV(string after,int default)
+   67 & {
+   68 &    int d=default;
+   69 &    int k=usedARGV(after);
+   70 &    if(k>0) d=strtol(ARGV[k]);
+   71 &     return d;
+   72 & }
+   73 & func real getARGV(string after,real default)
+   74 & {
+   75 &    real d=default;
+   76 &    int k=usedARGV(after);
+   77 &    if(k>0) d=strtod(ARGV[k]);
+   78 &    return d;
+   79 & }
+   80 & func string getARGV(string after,string default)
+   81 & {
+   82 &    string d=default;
+   83 &    int k=usedARGV(after);
+   84 &    if(k>0) d=ARGV[k];
+   85 &     return d;
+   86 & }
+   87 & 
+   88 & /*
+   89 & cout << getARGV(1,100) << endl;
+   90 & cout << getARGV(2,200.) << endl;
+   91 & cout << getARGV(3,"300.000") << endl;
+   92 & cout << getARGV("-n"," xxx") << endl;
+   93 & */
+   94 & ENDIFMACRO
+    8 @  NewMacro getARGVidp 1  EndMacro
+   10 @  /** Warning the // comment do not work if some windows macro F. Hecht 
+   11 @    no end !!! */
+   12 @  func int usedARGV(int n)
+   13 @ {
+   14 @   int k=1,ii=1,kk=1,ret=-1;
+   15 @   for(int i=1;i<ARGV.n;++i)
+   16 @    {
+   17 @    /** cout <<i<< " "<< ARGV[i] << " " <<(ARGV[i]=="-v") << " " << kk << "==" 
+   18 @          << n << " " << ARGV[i].rfind("dp") << " " <<ARGV[i].length-2  << endl;*/   
+   19 @        if(ARGV[i]=="-v") i++;
+   20 @        else if(ARGV[i]=="-fglut") i++;
+   21 @        else if(ARGV[i]=="-ffg") i++;
+   22 @        else if(ARGV[i]=="-glut") i++;
+   23 @        else if(ARGV[i]=="-f") i++;
+   24 @        else if(ARGV[i]=="-nw") ii;
+   25 @        else if(ARGV[i]=="-wait") ii;
+   26 @        else if(ARGV[i]=="-ne") ii;
+   27 @        else if(ARGV[i]=="-cd") ii;
+   28 @        /**else if(ARGV[i].rfind(".edp")==ARGV[i].length-4 ) ii;*/
+   29 @        else if(i==1) ii;
+   30 @        else if(kk++==n) {ret=i;}
+   31 @       /** else cout << " +++ \n";*/
+   32 @      }
+   33 @    /**  cout << ret << endl;*/
+   34 @     return ret;
+   35 @ }
+   36 @ 
+   37 @ func int usedARGV(string after)
+   38 @ {
+   39 @   int ret=-1;
+   40 @   for(int i=ARGV.n-1;i>=0;--i)        
+   41 @        if(ARGV[i]==after) { ret=++i; break;}
+   42 @   if(ARGV.n<ret) ret=-1;
+   43 @   return ret;
+   44 @ }
+   45 @ 
+   46 @ func int getARGV(int n,int default)
+   47 @ {
+   48 @    int d=default;
+   49 @    int k=usedARGV(n);
+   50 @    if(k>0) d=strtol(ARGV[k]);
+   51 @     return d;
+   52 @ }
+   53 @ func real getARGV(int n,real default)
+   54 @ {
+   55 @    real d=default;
+   56 @    int k=usedARGV(n);
+   57 @    if(k>0) d=strtod(ARGV[k]);
+   58 @    return d;
+   59 @ }
+   60 @ func string getARGV(int n,string default)
+   61 @ {
+   62 @    string d=default;
+   63 @    int k=usedARGV(n);
+   64 @    if(k>0) d=ARGV[k];
+   65 @     return d;
+   66 @ }
+   67 @ 
+   68 @ func int getARGV(string after,int default)
+   69 @ {
+   70 @    int d=default;
+   71 @    int k=usedARGV(after);
+   72 @    if(k>0) d=strtol(ARGV[k]);
+   73 @     return d;
+   74 @ }
+   75 @ func real getARGV(string after,real default)
+   76 @ {
+   77 @    real d=default;
+   78 @    int k=usedARGV(after);
+   79 @    if(k>0) d=strtod(ARGV[k]);
+   80 @    return d;
+   81 @ }
+   82 @ func string getARGV(string after,string default)
+   83 @ {
+   84 @    string d=default;
+   85 @    int k=usedARGV(after);
+   86 @    if(k>0) d=ARGV[k];
+   87 @     return d;
+   88 @ }
+   89 @ 
+   90 @ /**
+   91 @ cout << getARGV(1,100) << endl;
+   92 @ cout << getARGV(2,200.) << endl;
+   93 @ cout << getARGV(3,"300.000") << endl;
+   94 @ cout << getARGV("-n"," xxx") << endl;
+   95 @ */
+   96 @ 
+   95 : //
+   96 : 
+    2 : verbosity = 1;
+    3 : bool debug = true;
+    4 : 
+    5 : // Pressure
+    6 : real p = getARGV("-p", 0.76);
+    7 : // Elastic material factor
+    8 : real mu = getARGV("-mu", 1.0);
+    9 : // Initial growth factor
+   10 : real w0 = getARGV("-w0", 1.0);
+   11 : // End time
+   12 : real T = getARGV("-T", 0.81);
+   13 : // Number of boundary points`
+   14 : int nn = getARGV("-nn", 15);
+   15 : // Number of time intervals (time points - 1)
+   16 : int tt = getARGV("-tt", 10);
+   17 : // Subdirectory of output directory to export plots and data files
+   18 : string outdir = getARGV("-o", ""); // No subfolder of output folder by default
+   19 : // File postfix to eliminate file duplication when export
+   20 : string pf = getARGV("-pf", ""); // No postfix by default
+   21 : // Const to eliminate flipping area whem movemesh is called
+   22 : real eps = getARGV("-eps", 0.1);
+   23 : // Plot number is the limit of plot during time iterations
+   24 : int pn = getARGV("-pn", 0);
+   25 : 
+   26 : macro a(u1, u2, v1, v2, w)(mu*w*(
+   27 #     dx(u1)*dx(v1)
+   28 #   + dy(u1)*dy(v1)
+   29 #   + dx(u2)*dx(v2)
+   30 #   + dy(u2)*dy(v2)
+   31 #   ))  )  //
+   32 : 
+   33 : macro du(u1, u2)(
+   34 #     pow(dx(u1), 2)
+   35 #   + pow(dx(u2), 2)
+   36 #   + pow(dy(u1), 2)
+   37 #   + pow(dy(u2), 2)
+   38 #   )  )  //
+   39 : 
+   40 : macro h(u1, u2, w)(mu*du(u1, u2)*w)  )  //
+   41 : 
+   42 : border Gamma1(t=0, pi/2){
+   43 :   x=cos(t);
+   44 :   y=sin(t);
+   45 : };
+   46 : 
+   47 : border Gamma2(t=pi/2, 2*pi){
+   48 :   x=cos(t);
+   49 :   y=sin(t);
+   50 : };
+   51 : 
+   52 : // Meshes. There are two kinds of meshes
+   53 : macro circle(sz) buildmesh(Gamma1(2*sz) + Gamma2(2*sz));  )  //
+   54 : mesh Th  = circle(nn)     buildmesh(Gamma1(2*nn) + Gamma2(2*nn));  // 1. Static unchanged
+   55 : mesh TMh = circle(nn)     buildmesh(Gamma1(2*nn) + Gamma2(2*nn));  // 2. Moving material
+   56 : 
+   57 : plot(Th, wait=true);
+   58 : 
+   59 : // The space of FE functions defined on stationary mesh Th
+   60 : fespace Vh(Th, P2);
+   61 : Vh u1, u2; // Unknown functions, u1 and u2 describes movement of materail particles
+   62 : Vh v1, v2; // Test functions, is needed for weak formulation of the problem
+   63 : Vh wprev, wnext; // Unknown functions, w describes growth i.e. growh factor
+   64 : 
+   65 : // The space of FE functions defined on moving material mesh TMh
+   66 : fespace VMh(TMh, P2);
+   67 : // This space is introduced to visualize the solution on each time step
+   68 : 
+   69 : // System of elasticity equations  parameterized by wprev scalar quantity
+   70 : problem elasticity([u1, u2], [v1, v2], solver=GMRES) =
+   71 :   - int2d(Th)(a(u1, u2, v1, v2, wprev)
+   27 @     
+   28 @    
+   29 @    
+   30 @    
+   31 @    (mu* wprev*(
+   27 @     dx(u1)*dx( v1)
+   28 @   + dy(u1)*dy( v1)
+   29 @   + dx( u2)*dx( v2)
+   30 @   + dy( u2)*dy( v2)
+   31 @   )) )
+   72 :   + int1d(Th, Gamma2)(mu*p*wprev*(v1*N.x+v2*N.y))
+   73 :   + on(Gamma1, u1=x)
+   74 :   + on(Gamma1, u2=y);
+   75 : 
+   76 : // Helps to choose save ps or not, pn is the plot number,
+   77 : // am is the helper array of timesteps whe we want to save images
+   78 : func int[int] timestepstosave() {
+   79 :   assert(pn >= 0);
+   80 :   int[int] am(pn);
+   81 :   if (pn == 0) { return am; }
+   82 :   if (pn == 1) { am[0] = 0.; return am; }
+   83 :   for (int i = 0; i < pn; i++) {
+   84 :     am[i] = int(i*tt*1./(pn - 1));
+   85 :   }
+   86 :   return am;
+   87 : }
+   88 : 
+   89 : int[int] am = timestepstosave();
+   90 : 
+   91 : func bool shouldsaveps(int ts, int[int]& am) {
+   92 :   bool res = false;
+   93 :   for (int i = 0; i < am.n; i++) {
+   94 :     if (am[i] == ts) {
+   95 :       return true;
+   96 :     }
+   97 :   }
+   98 :   return res;
+   99 : }
+  100 : 
+  101 : func string padzeros(int num) {
+  102 :   int w = string(tt).length;
+  103 :   int pw = 10^w;
+  104 :   string s = num % pw + pw;
+  105 :   return s(1:s.length);
+  106 : }
+  107 : 
+  108 : func int plotmaterial(real time, int ts)
+ *** Warning  The identifier time hide a Global identifier  
+ {
+  109 :   // Plot size
+  110 :   real sz = 1.5;
+  111 :   // Macro to plot material mesh
+  112 :   macro pltm(TT, txt) {
+  113 #     plot(TT, wait=debug, value=1, fill=1,
+  114 #       bb=[[-sz, -sz], [sz,  sz]], cmm=txt);
+  115 #   }  )  //
+  116 :   // Macro to 'safety' plot Lagrangian functions
+  117 :   macro pltf(TT, ff, txt, ii) {
+  118 #     VMh fm; real[int] tmp(ff[].n); tmp = ff[]; fm[] = tmp;
+  119 #     plot(TT, fm, wait=debug, value=1, fill=1,
+  120 #       bb=[[-sz, -sz], [sz,  sz]], cmm=txt, WindowIndex=ii);
+  121 #   }  )  //
+  122 :   // Macro to 'safety' plot Lagrangian functions and save to ps file
+  123 :   macro spltf(TT, ff, txt, fn) {
+  124 #     VMh fm; real[int] tmp(ff[].n); tmp = ff[]; fm[] = tmp;
+  125 #     plot(TT, fm, value=1, fill=1,
+  126 #       bb=[[-sz, -sz], [sz,  sz]], wait=debug, cmm=txt, ps=fn);
+  127 #   }  )  //
+  128 :   real minarea = checkmovemesh(Th, [
+  129 :     x+eps*(u1-x),
+  130 :     y+eps*(u2-y)
+  131 :   ]);
+  132 :   if (minarea < 0) {
+  133 :     cout << "Warning: min area is negative, eps = " + eps +
+  134 :      ", t = " + time +", ts = " + ts << endl;
+  135 :     cout << "Not able to plot." << endl;
+  136 :     return 0;
+  137 :   }
+  138 :   // Define moving materail mesh on the Th basis
+  139 :   TMh = movemesh(Th, [
+  140 :     x+eps*(u1-x),
+  141 :     y+eps*(u2-y)
+  142 :   ]);
+  143 :   Vh stress = sqrt(du(u1,u2)
+   34 @      
+   35 @     
+   36 @     
+   37 @     
+   38 @    (
+   34 @     pow(dx(u1), 2)
+   35 @   + pow(dx(u2), 2)
+   36 @   + pow(dy(u1), 2)
+   37 @   + pow(dy(u2), 2)
+   38 @   ) );
+  144 :   string path = "../output/";
+  145 :   string pfx = (pf != "") ?
+  146 :     "-" + pf :
+  147 :     "";
+  148 :   if (outdir != "") path = path + outdir + "/ps/";
+  149 :   // Plot stress
+  150 :   {
+  151 :     string fullpath =  path + "stress-" + padzeros(ts) + pfx + ".ps";
+  152 :     string text = "Stress: eps = " + eps + ", t = " + time;
+  153 :     if (shouldsaveps(ts, am)) {
+  154 :       spltf(TMh, stress, text, fullpath) 
+  124 @              
+  125 @        
+  126 @              
+  127 @     {
+  124 @     VMh fm; real[int] tmp( stress[].n); tmp =  stress[]; fm[] = tmp;
+  125 @     plot(TMh, fm, value=1, fill=1,
+  126 @       bb=[[-sz, -sz], [sz,  sz]], wait=debug, cmm= text, ps= fullpath);
+  127 @   } 
+  155 :     } else {
+  156 :       pltf(TMh, stress, text, 1) 
+  118 @              
+  119 @         
+  120 @             
+  121 @     {
+  118 @     VMh fm; real[int] tmp( stress[].n); tmp =  stress[]; fm[] = tmp;
+  119 @     plot(TMh, fm, wait=debug, value=1, fill=1,
+  120 @       bb=[[-sz, -sz], [sz,  sz]], cmm= text, WindowIndex= 1);
+  121 @   } 
+  157 :     }
+  158 :   }
+  159 :   // Plot growth factor
+  160 :   {
+  161 :     string fullpath = path + "growth_factor-" + padzeros(ts) + pfx + ".ps";
+  162 :     string text = "Growth factor: eps = " + eps + ", t = " + time;
+  163 :     if (shouldsaveps(ts, am)) {
+  164 :       spltf(TMh, wprev, text, fullpath) 
+  124 @              
+  125 @        
+  126 @              
+  127 @     {
+  124 @     VMh fm; real[int] tmp( wprev[].n); tmp =  wprev[]; fm[] = tmp;
+  125 @     plot(TMh, fm, value=1, fill=1,
+  126 @       bb=[[-sz, -sz], [sz,  sz]], wait=debug, cmm= text, ps= fullpath);
+  127 @   } 
+  165 :     } else {
+  166 :       pltf(TMh, wprev, text, 2) 
+  118 @              
+  119 @         
+  120 @             
+  121 @     {
+  118 @     VMh fm; real[int] tmp( wprev[].n); tmp =  wprev[]; fm[] = tmp;
+  119 @     plot(TMh, fm, wait=debug, value=1, fill=1,
+  120 @       bb=[[-sz, -sz], [sz,  sz]], cmm= text, WindowIndex= 2);
+  121 @   } 
+  167 :     }
+  168 :   }
+  169 :   return 1;
+  170 : }
+  171 : 
+  172 : // Macros to compute determinant of grad of the (u1(x,y), u2(x,y), 0) map
+  173 : macro det(u1, u2) dx(u1)*dy(u2) - dx(u2)*dy(u1)  )  //
+  174 : 
+  175 : // Macros to compute volume of deformed state
+  176 : macro vol(u1, u2) int2d(Th)(det(u1, u2))  )  //
+  177 : 
+  178 : // L2-norm vectorial case
+  179 : macro ltwo(u1, u2) sqrt(int2d(Th)(pow(u1,2)+pow(u2,2)))  )  //
+  180 : 
+  181 : // L2-norm scalar case
+  182 : macro scltwo(u) sqrt(int2d(Th)(pow(u,2)))  )  //
+  183 : 
+  184 : // Define arrays of FE functions to keep the solution of the problem
+  185 : Vh[int] wt(tt+1), ut1(tt+1), ut2(tt+1);
+  186 : 
+  187 : // Define array of time steps
+  188 : real[int] times(0:tt); times /= tt; times *= T;
+  189 : 
+  190 : // Main function that solves the problem
+  191 : func int solvematerialevolution() {
+  192 :   wprev = w0; wt[0] = wprev;
+  193 :   cout << "Area (BEFORE): " << int2d(Th)(1) << endl;
+  194 :   cout << "Growth factor (BEFORE): w_min = " << wprev[].min << endl;
+  195 :   real dt = T / tt;
+  196 :   for (int ts = 0; ts < tt; ts++) {
+  197 :       cout << "Solve process: t = " + times[ts] + ", ts = " + ts << endl;
+  198 :       elasticity;
+  199 :       cout << "Success: area = " << vol(u1, u2)    int2d(Th)(det(u1,  u2)     dx(u1)*dy( u2) - dx( u2)*dy(u1) )  << endl;
+  200 :       plotmaterial(times[ts], ts);
+  201 :       wnext = wprev - dt*h(u1, u2, wprev)  (mu*du(u1,  u2)
+   34 @      
+   35 @     
+   36 @     
+   37 @     
+   38 @    (
+   34 @     pow(dx(u1), 2)
+   35 @   + pow(dx( u2), 2)
+   36 @   + pow(dy(u1), 2)
+   37 @   + pow(dy( u2), 2)
+   38 @   ) * wprev) ;
+  202 :       cout << "Growth factor, w_min = " << wnext[].min << endl;
+  203 :       wt[ts+1] = wnext; ut1[ts] = u1; ut2[ts] = u2;
+  204 :       Th = adaptmesh(Th, wprev);
+  205 :       wprev = wnext;
+  206 :     }
+  207 :     ut1[tt] = ut1[tt-1]; ut2[tt] = ut2[tt-1];
+  208 :     plotmaterial(times[tt], tt);
+  209 :     cout << "Solve process successfully terminated" << endl;
+  210 :     return 1;
+  211 : }
+  212 : 
+  213 : solvematerialevolution();
+  214 : 
+  215 : // Init dynamic scalar quantities to visualize by external visualize tool
+  216 : real[int] areas(tt+1), wmins(tt+1), wmaxs(tt+1), wl2(tt+1), ul2(tt+1);
+  217 : for (int ts = 0; ts < tt + 1; ts++) {
+  218 :   areas[ts] = vol(ut1[ts], ut2[ts])    int2d(Th)(det(ut1[ts],  ut2[ts])     dx(ut1[ts])*dy( ut2[ts]) - dx( ut2[ts])*dy(ut1[ts]) ) ;
+  219 :   wmins[ts] = wt[ts][].min;
+  220 :   wmaxs[ts] = wt[ts][].max;
+  221 :   ul2[ts] = ltwo(ut1[ts], ut2[ts])   sqrt(int2d(Th)(pow(ut1[ts],2)+pow( ut2[ts],2))) ;
+  222 :   wl2[ts] = scltwo(wt[ts])   sqrt(int2d(Th)(pow(wt[ts],2))) ;
+  223 : }
+  224 : 
+  225 : // Dump headline to the top of the dat file
+  226 : macro dumphead(ff) {
+  227 #   ff << "tt=" << tt << " nn=" << nn
+  228 #       << " T=" << T << " w0=" << w0
+  229 #       << " mu=" << mu << " p=" << p
+  230 #       << " eps=" << eps
+  231 #       << endl;
+  232 # }  )  //
+  233 : 
+  234 : // Dump pair of arrays to the dat file
+  235 : string delim = "   ";
+  236 : macro dump(fn, arr1, arr2) {
+  237 #   assert(arr1.n == arr2.n);
+  238 #   string fdir = (outdir != "") ?
+  239 #     "../output/" + outdir + "/dat/" :
+  240 #     "../output/";
+  241 #   string fpostfix = (pf != "") ?
+  242 #     "-" + pf : "";
+  243 #   ofstream ff(fdir + fn + fpostfix + ".dat");
+  244 #   dumphead(ff)
+  245 #   for (int i = 0; i < arr1.n; i++) {
+  246 #     ff << arr1[i] << delim << arr2[i] << endl;
+  247 #   }
+  248 # }  )  //
+  249 : 
+  250 : // Call dump twice for wmin and areas arrays
+  251 : dump("time-w_min", times, wmins) 
+  237 @     
+  238 @         
+  239 @          
+  240 @     
+  241 @         
+  242 @         
+  243 @          
+  244 @   
+  245 @            
+  246 @             
+  247 @   
+  248 @   {
+  237 @   assert( times.n ==  wmins.n);
+  238 @   string fdir = (outdir != "") ?
+  239 @     "../output/" + outdir + "/dat/" :
+  240 @     "../output/";
+  241 @   string fpostfix = (pf != "") ?
+  242 @     "-" + pf : "";
+  243 @   ofstream ff(fdir + "time-w_min" + fpostfix + ".dat");
+  244 @   dumphead(ff) 
+  227 @           
+  228 @              
+  229 @              
+  230 @          
+  231 @        
+  232 @   {
+  227 @   ff << "tt=" << tt << " nn=" << nn
+  228 @       << " T=" << T << " w0=" << w0
+  229 @       << " mu=" << mu << " p=" << p
+  230 @       << " eps=" << eps
+  231 @       << endl;
+  232 @ } 
+  245 @   for (int i = 0; i <  times.n; i++) {
+  246 @     ff <<  times[i] << delim <<  wmins[i] << endl;
+  247 @   }
+  248 @ } 
+  252 : dump("time-w_max", times, wmaxs) 
+  237 @     
+  238 @         
+  239 @          
+  240 @     
+  241 @         
+  242 @         
+  243 @          
+  244 @   
+  245 @            
+  246 @             
+  247 @   
+  248 @   {
+  237 @   assert( times.n ==  wmaxs.n);
+  238 @   string fdir = (outdir != "") ?
+  239 @     "../output/" + outdir + "/dat/" :
+  240 @     "../output/";
+  241 @   string fpostfix = (pf != "") ?
+  242 @     "-" + pf : "";
+  243 @   ofstream ff(fdir + "time-w_max" + fpostfix + ".dat");
+  244 @   dumphead(ff) 
+  227 @           
+  228 @              
+  229 @              
+  230 @          
+  231 @        
+  232 @   {
+  227 @   ff << "tt=" << tt << " nn=" << nn
+  228 @       << " T=" << T << " w0=" << w0
+  229 @       << " mu=" << mu << " p=" << p
+  230 @       << " eps=" << eps
+  231 @       << endl;
+  232 @ } 
+  245 @   for (int i = 0; i <  times.n; i++) {
+  246 @     ff <<  times[i] << delim <<  wmaxs[i] << endl;
+  247 @   }
+  248 @ } 
+  253 : dump("time-area", times, areas) 
+  237 @     
+  238 @         
+  239 @          
+  240 @     
+  241 @         
+  242 @         
+  243 @          
+  244 @   
+  245 @            
+  246 @             
+  247 @   
+  248 @   {
+  237 @   assert( times.n ==  areas.n);
+  238 @   string fdir = (outdir != "") ?
+  239 @     "../output/" + outdir + "/dat/" :
+  240 @     "../output/";
+  241 @   string fpostfix = (pf != "") ?
+  242 @     "-" + pf : "";
+  243 @   ofstream ff(fdir + "time-area" + fpostfix + ".dat");
+  244 @   dumphead(ff) 
+  227 @           
+  228 @              
+  229 @              
+  230 @          
+  231 @        
+  232 @   {
+  227 @   ff << "tt=" << tt << " nn=" << nn
+  228 @       << " T=" << T << " w0=" << w0
+  229 @       << " mu=" << mu << " p=" << p
+  230 @       << " eps=" << eps
+  231 @       << endl;
+  232 @ } 
+  245 @   for (int i = 0; i <  times.n; i++) {
+  246 @     ff <<  times[i] << delim <<  areas[i] << endl;
+  247 @   }
+  248 @ } 
+  254 : dump("time-u_norm", times, ul2) 
+  237 @     
+  238 @         
+  239 @          
+  240 @     
+  241 @         
+  242 @         
+  243 @          
+  244 @   
+  245 @            
+  246 @             
+  247 @   
+  248 @   {
+  237 @   assert( times.n ==  ul2.n);
+  238 @   string fdir = (outdir != "") ?
+  239 @     "../output/" + outdir + "/dat/" :
+  240 @     "../output/";
+  241 @   string fpostfix = (pf != "") ?
+  242 @     "-" + pf : "";
+  243 @   ofstream ff(fdir + "time-u_norm" + fpostfix + ".dat");
+  244 @   dumphead(ff) 
+  227 @           
+  228 @              
+  229 @              
+  230 @          
+  231 @        
+  232 @   {
+  227 @   ff << "tt=" << tt << " nn=" << nn
+  228 @       << " T=" << T << " w0=" << w0
+  229 @       << " mu=" << mu << " p=" << p
+  230 @       << " eps=" << eps
+  231 @       << endl;
+  232 @ } 
+  245 @   for (int i = 0; i <  times.n; i++) {
+  246 @     ff <<  times[i] << delim <<  ul2[i] << endl;
+  247 @   }
+  248 @ } 
+  255 : dump("time-w_norm", times, wl2) 
+  237 @     
+  238 @         
+  239 @          
+  240 @     
+  241 @         
+  242 @         
+  243 @          
+  244 @   
+  245 @            
+  246 @             
+  247 @   
+  248 @   {
+  237 @   assert( times.n ==  wl2.n);
+  238 @   string fdir = (outdir != "") ?
+  239 @     "../output/" + outdir + "/dat/" :
+  240 @     "../output/";
+  241 @   string fpostfix = (pf != "") ?
+  242 @     "-" + pf : "";
+  243 @   ofstream ff(fdir + "time-w_norm" + fpostfix + ".dat");
+  244 @   dumphead(ff) 
+  227 @           
+  228 @              
+  229 @              
+  230 @          
+  231 @        
+  232 @   {
+  227 @   ff << "tt=" << tt << " nn=" << nn
+  228 @       << " T=" << T << " w0=" << w0
+  229 @       << " mu=" << mu << " p=" << p
+  230 @       << " eps=" << eps
+  231 @       << endl;
+  232 @ } 
+  245 @   for (int i = 0; i <  times.n; i++) {
+  246 @     ff <<  times[i] << delim <<  wl2[i] << endl;
+  247 @   }
+  248 @ } 
+  256 :  sizestack + 1024 =9336  ( 8312 )
+
+  --  mesh:  Nb of Triangles =    670, Nb of Vertices 376
+  --  mesh:  Nb of Triangles =    670, Nb of Vertices 376
+Area (BEFORE): 3.13588
+Growth factor (BEFORE): w_min = 1
+Solve process: t = 0, ts = 0
+ kk 2 6 :   **  fgmres has converged in 181 iterations The relative residual is 9.42484e-07 Cl: 0.421396
+  -- Solve : 
+          min -0.627709  max 1
+          min -0.627708  max 1
+Success: area = 1.99125
+Growth factor, w_min = 0.982376
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 46 , h  min 0.113577 , h max 0.675412
+     area =  3.106 , M area = 19.4398 , M area/( |Khat| nt) 0.975963
+     infiny-regularity:  min 0.382958  max 2.97923
+     anisomax  5.96251, beta max = 1.19229 min  0.762227
+  --  mesh:  Nb of Triangles =     46, Nb of Vertices 37
+Solve process: t = 0.005, ts = 1
+ kk 2 6 :   **  fgmres has converged in 59 iterations The relative residual is 7.67807e-07 Cl: 0.619845
+  -- Solve : 
+          min -0.627221  max 1
+          min -0.627055  max 1
+Success: area = 1.98572
+Growth factor, w_min = 0.97251
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 490 , h  min 0.0192641 , h max 0.582915
+     area =  3.10774 , M area = 223.957 , M area/( |Khat| nt) 1.05553
+     infiny-regularity:  min 0.399167  max 2.4096
+     anisomax  4.34978, beta max = 1.35806 min  0.806797
+  --  mesh:  Nb of Triangles =    490, Nb of Vertices 282
+Solve process: t = 0.01, ts = 2
+ kk 2 6 :   **  fgmres has converged in 173 iterations The relative residual is 9.92954e-07 Cl: 0.553946
+  -- Solve : 
+          min -0.624674  max 1
+          min -0.624967  max 1
+Success: area = 1.97439
+Growth factor, w_min = 0.955748
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1186 , h  min 0.00319861 , h max 0.465941
+     area =  3.10779 , M area = 536.177 , M area/( |Khat| nt) 1.04405
+     infiny-regularity:  min 0.401958  max 2.27341
+     anisomax  15.013, beta max = 1.37856 min  0.705935
+  --  mesh:  Nb of Triangles =   1186, Nb of Vertices 644
+Solve process: t = 0.015, ts = 3
+ kk 2 6 :   **  fgmres has converged in 357 iterations The relative residual is 9.49214e-07 Cl: 0.573667
+  -- Solve : 
+          min -0.624984  max 1
+          min -0.624958  max 1
+Success: area = 1.97399
+Growth factor, w_min = 0.914298
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1696 , h  min 0.00173805 , h max 0.535821
+     area =  3.10778 , M area = 761.748 , M area/( |Khat| nt) 1.03725
+     infiny-regularity:  min 0.39641  max 2.33656
+     anisomax  17.7179, beta max = 1.38781 min  0.711388
+  --  mesh:  Nb of Triangles =   1696, Nb of Vertices 906
+Solve process: t = 0.02, ts = 4
+ kk 2 6 :   **  fgmres has converged in 424 iterations The relative residual is 9.57575e-07 Cl: 0.571675
+  -- Solve : 
+          min -0.625411  max 1
+          min -0.625267  max 1
+Success: area = 1.97465
+Growth factor, w_min = 0.792322
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1971 , h  min 0.00048423 , h max 0.691218
+     area =  3.10772 , M area = 862.931 , M area/( |Khat| nt) 1.01109
+     infiny-regularity:  min 0.282361  max 2.71156
+     anisomax  12.4202, beta max = 1.35445 min  0.680011
+  --  mesh:  Nb of Triangles =   1971, Nb of Vertices 1050
+Solve process: t = 0.025, ts = 5
+ kk 2 6 :   **  fgmres has converged in 419 iterations The relative residual is 9.44336e-07 Cl: 0.570474
+  -- Solve : 
+          min -0.625883  max 1
+          min -0.625721  max 1
+Success: area = 1.97565
+Growth factor, w_min = 0.406537
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1808 , h  min 0.000111687 , h max 0.563553
+     area =  3.10762 , M area = 795.929 , M area/( |Khat| nt) 1.01666
+     infiny-regularity:  min 0.349918  max 2.42495
+     anisomax  9.03597, beta max = 1.50139 min  0.764915
+  --  mesh:  Nb of Triangles =   1808, Nb of Vertices 971
+Solve process: t = 0.03, ts = 6
+ kk 2 6 :   **  fgmres has converged in 398 iterations The relative residual is 9.87326e-07 Cl: 0.568148
+  -- Solve : 
+          min -0.626342  max 1
+          min -0.626194  max 1
+Success: area = 1.97668
+Warning: min area is negative, eps = 0.1, t = 0.03, ts = 6
+Not able to plot.
+Growth factor, w_min = -0.602867
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1543 , h  min 4.90379e-05 , h max 0.769647
+     area =  3.10738 , M area = 686.345 , M area/( |Khat| nt) 1.02725
+     infiny-regularity:  min 0.28275  max 2.49388
+     anisomax  9.84947, beta max = 1.46194 min  0.703067
+  --  mesh:  Nb of Triangles =   1543, Nb of Vertices 838
+Solve process: t = 0.035, ts = 7
+ kk 2 6 :   **  fgmres has converged in 384 iterations The relative residual is 9.80093e-07 Cl: 0.569197
+  -- Solve : 
+          min -0.626752  max 1
+          min -0.626639  max 1.00014
+Success: area = 1.9772
+Warning: min area is negative, eps = 0.1, t = 0.035, ts = 7
+Not able to plot.
+Growth factor, w_min = -205.484
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 1698 , h  min 1.61116e-05 , h max 0.708734
+     area =  3.10725 , M area = 743.615 , M area/( |Khat| nt) 1.01137
+     infiny-regularity:  min 0.337684  max 2.26297
+     anisomax  7.81133, beta max = 1.50679 min  0.75712
+  --  mesh:  Nb of Triangles =   1698, Nb of Vertices 926
+Solve process: t = 0.04, ts = 8
+ kk 2 6 :   **  fgmres has converged in 786 iterations The relative residual is 9.68487e-07 Cl: 0.570005
+  -- Solve : 
+          min -0.627378  max 1.04261
+          min -0.627285  max 1.0483
+Success: area = 1.97927
+Warning: min area is negative, eps = 0.1, t = 0.04, ts = 8
+Not able to plot.
+Growth factor, w_min = -17652.6
+  number of required edges : 0
+  -- adaptmesh statistics:  Nb triangles 2388 , h  min 2.21793e-06 , h max 0.727635
+     area =  3.10721 , M area = 1081.39 , M area/( |Khat| nt) 1.0458
+     infiny-regularity:  min 0.340436  max 2.55813
+     anisomax  5.54203, beta max = 1.56233 min  0.726005
+  --  mesh:  Nb of Triangles =   2388, Nb of Vertices 1270
+Solve process: t = 0.045, ts = 9
+ kk 2 6 :      fgmres 899 Res:  = 3.85445 Rel res = 6.56323
+     fgmres 1799 Res:  = 3.39827 Rel res = 5.78646
+     fgmres 2699 Res:  = 3.17214 Rel res = 5.4014
+     fgmres 3599 Res:  = 3.09481 Rel res = 5.26974
+     fgmres 4499 Res:  = 3.08648 Rel res = 5.25555
+     fgmres 5399 Res:  = 3.08482 Rel res = 5.25272
+     fgmres 6299 Res:  = 3.08403 Rel res = 5.25138
+     fgmres 7199 Res:  = 3.08368 Rel res = 5.25078
+     fgmres 8099 Res:  = 3.08308 Rel res = 5.24977
+     fgmres 8999 Res:  = 3.08274 Rel res = 5.24919
+     fgmres 9899 Res:  = 3.08273 Rel res = 5.24917
+ !!!!!!!! fgmres has not  converged in 10000 iterations The relative residual is 5.24813 Cl: 0.58728
+Error: fgmres do not converge nb end =1
+  current line = 198
+ call solvematerialevolution  at  line 213
+Assertion fail : (0)
+	line :254, in file ../femlib/VirtualSolverCG.hpp
+ catch an erreur in  solve  =>  set  sol = 0 !!!!!!! 
+Assertion fail : (0)
+	line :254, in file ../femlib/VirtualSolverCG.hpp
+ err code 6 ,  mpirank 0

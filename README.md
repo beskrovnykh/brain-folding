@@ -58,8 +58,46 @@ python 02-material-evolution-tests.py   # edit __main__ to pick a check
 
 Results go to `output/<name>/` (`dat/`, `ps/`, `pdf/`).
 
-## Convergence
+## Results
 
-The checks in `02-material-evolution-tests.py` refine the time step and the mesh and compare
-area, growth factor and L2 norms of the solution. While writing them I found that a convergence
-test failed because the mesh was reset between runs; the fix is in the history (July 2019).
+Recomputed in December 2026 with FreeFem++ 4.17 (official Docker image `freefem/freefem:v4.17-docker`).
+The 2019 model code is unchanged; `results/growth-export.edp` is a copy of `02-material-evolution.edp`
+with one extra function that writes the deformed mesh, stress and growth factor at every step,
+so the pictures can be drawn with matplotlib.
+
+### Where the body grows and where it breaks down
+
+![snapshots](results/snapshots.png)
+
+`nn = 20`, `tt = 20`, `T = 0.2`. Stress concentrates at the two points where the fixed part of the boundary
+meets the loaded part (red circles). The growth factor falls fastest there, and the adaptive mesh
+keeps refining towards these points.
+
+### Convergence check
+
+![convergence](results/convergence.png)
+
+The minimum of the growth factor reaches zero after roughly the same *number of steps*, not at the same *time*:
+about t = 0.19 for `tt = 5`, 0.11 for `tt = 10`, 0.055 for `tt = 20`, 0.033 for `tt = 40`, 0.016 for `tt = 80`.
+Refining the mesh (`nn` from 10 to 40) does not change the picture.
+After that `w` turns negative, the elasticity problem degenerates and GMRES stops converging.
+
+So the discrete scheme does not converge in time. The likely reason is the stress singularity at the boundary
+junctions: each mesh adaptation resolves the singular point better, the computed `|grad u|` there grows,
+and the explicit step drives `w` below zero sooner. This is the same failing convergence test that the
+July 2019 history records, and it is why the problem needs regularization near the boundary,
+as in the paper above.
+
+### Reproduce
+
+```sh
+docker run --rm -v "$PWD":/work -w /work/freefem freefem/freefem:v4.17-docker \
+  bash -lc 'mkdir -p ../output/x/dat ../output/x/ps ../results/data &&
+            FreeFem++ -nw -f ../results/growth-export.edp -o x -nn 20 -tt 20 -T 0.2'
+python3 results/plot_snapshots.py 0 2 4
+
+# sweeps: write logs to results/logs/tt-<N>.log and nn-<N>.log, then
+python3 results/plot_convergence.py
+```
+
+`results/data/` and `results/logs/` hold the raw output used for the pictures.
